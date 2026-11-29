@@ -615,14 +615,15 @@ async function upsertLabel(
 
   const checksum = hashRecord({ ingredientsText, nutritionText });
   const column = kind === 'food' ? 'food_product_id' : 'cosmetic_product_id';
-  await client.query(
+  const inserted = await client.query<{ id: string }>(
     `INSERT INTO product_label_records (
        product_kind, ${column}, raw_ingredients_text, raw_nutrition_text,
        label_language, image_url, image_license,
        source_id, source_record_id, source_version_id, retrieved_at,
        verification_state, checksum
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'unverified', $12)
-     ON CONFLICT DO NOTHING`,
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
     [
       kind,
       productId,
@@ -638,6 +639,17 @@ async function upsertLabel(
       checksum,
     ],
   );
+  if (inserted.rows[0]) {
+    await writeAudit(
+      client,
+      'product_label_records',
+      inserted.rows[0].id,
+      'insert',
+      null,
+      { kind, checksum, hasIngredients: Boolean(ingredientsText) },
+      `استيراد من ${context.sourceKey}`,
+    );
+  }
 }
 
 async function upsertNutrients(
@@ -1285,14 +1297,19 @@ export interface QualitySnapshot {
 }
 
 export async function readQuality(pool: Pool): Promise<QualitySnapshot> {
-  const overview = await pool.query<Record<string, number>>(
+  const overview = await pool.query<Record<string, string | number>>(
     'SELECT * FROM v_quality_overview',
   );
   const bySource = await pool.query<Record<string, unknown>>(
     'SELECT * FROM v_quality_by_source',
   );
+  const overviewRow: Record<string, number> = {};
+  for (const [key, value] of Object.entries(overview.rows[0] ?? {})) {
+    const parsed = typeof value === 'number' ? value : Number(value);
+    overviewRow[key] = Number.isFinite(parsed) ? parsed : 0;
+  }
   return {
-    overview: overview.rows[0] ?? {},
+    overview: overviewRow,
     bySource: bySource.rows,
     generatedAt: new Date().toISOString(),
   };

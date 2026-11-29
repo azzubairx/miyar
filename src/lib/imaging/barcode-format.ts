@@ -244,3 +244,14 @@ export function formatFromDecoder(value: string | null | undefined): RetailBarco
   if (normalized.includes('ITF14') || normalized.includes('GTIN14')) return 'GTIN-14';
   return null;
 }
+
+/**
+ * Maps a native BarcodeDetector format (`ean_13`, `upc_a`) to the same display
+ * labels used by the ZXing path, so the UI never shows two naming schemes.
+ */
+export function nativeFormatLabel(value: string | null | undefined): string {
+  const mapped = formatFromDecoder(value);
+  if (mapped) return mapped;
+  const trimmed = (value ?? '').trim();
+  return trimmed ? trimmed.toUpperCase() : 'باركود';
+}

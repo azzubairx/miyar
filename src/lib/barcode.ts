@@ -1,4 +1,5 @@
 import type { FoodNutritionInput } from '../types';
+import { buildV3ProductUrl, readV3Product } from './barcode-api';
 import { validateBarcode, type BarcodeValidation } from './imaging/barcode-format';
 import { getCachedProduct, putCachedProduct } from './imaging/storage';
 
@@ -35,6 +36,9 @@ async function fetchJson(url: string): Promise<unknown> {
     const response = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
@@ -52,27 +56,9 @@ async function fetchProduct(
   barcode: string,
   fields: string[],
 ): Promise<ProductPayload> {
-  const query = `fields=${fields.join(',')}`;
-
-  // API v3 first; some mirrors and older Beauty Facts instances still use v2.
-  try {
-    const v3 = (await fetchJson(`${baseUrl}/api/v3/product/${barcode}?${query}`)) as {
-      status?: string;
-      product?: Record<string, unknown>;
-    };
-    if ((v3.status === 'success' || v3.status === 'success_with_warnings') && v3.product) {
-      return { product: v3.product };
-    }
-    if (v3.status === 'failure') return { product: null };
-  } catch {
-    /* fall through to v2 */
-  }
-
-  const v2 = (await fetchJson(`${baseUrl}/api/v2/product/${barcode}.json?${query}`)) as {
-    status?: number;
-    product?: Record<string, unknown>;
-  };
-  return { product: v2.status === 1 && v2.product ? v2.product : null };
+  // API v3 only: the v2 response shape is legacy and no longer requested.
+  const payload = await fetchJson(buildV3ProductUrl(baseUrl, barcode, fields));
+  return { product: readV3Product(payload) };
 }
 
 function cachedResult(
@@ -126,11 +112,13 @@ export async function importFoodBarcode(
     const fields = [
       'product_name',
       'product_name_ar',
+      'product_name_en',
       'brands',
       'quantity',
       'serving_size',
       'ingredients_text',
       'ingredients_text_ar',
+      'ingredients_text_en',
       'nutriments',
     ];
     const { product } = await fetchProduct('https://world.openfoodfacts.org', barcode, fields);
@@ -166,15 +154,17 @@ export async function importFoodBarcode(
       ok: true,
       needsReview: true,
       message_ar:
-        'استُوردت الحقول الخام فقط من Open Food Facts. لم تُستورد أي درجة أو تصنيف خارجي، ويمكنك تعديل كل قيمة قبل التقييم.',
+        'استُوردت الحقول الخام فقط من Open Food Facts عبر API v3. لم تُستورد أي درجة أو تصنيف خارجي، ويمكنك تعديل كل قيمة قبل التقييم.',
       source: 'open_food_facts',
       barcode,
       validation,
-      name: String(product.product_name_ar || product.product_name || ''),
+      name: String(product.product_name_ar || product.product_name || product.product_name_en || ''),
       brand: String(product.brands || ''),
       packageSize: String(product.quantity || ''),
       servingSize: String(product.serving_size || ''),
-      ingredientsText: String(product.ingredients_text_ar || product.ingredients_text || ''),
+      ingredientsText: String(
+        product.ingredients_text_ar || product.ingredients_text || product.ingredients_text_en || '',
+      ),
       nutrition,
     };
 
@@ -224,10 +214,12 @@ export async function importCosmeticsBarcode(
     const fields = [
       'product_name',
       'product_name_ar',
+      'product_name_en',
       'brands',
       'quantity',
       'ingredients_text',
       'ingredients_text_ar',
+      'ingredients_text_en',
     ];
     const { product } = await fetchProduct('https://world.openbeautyfacts.org', barcode, fields);
     if (!product) {
@@ -242,14 +234,16 @@ export async function importCosmeticsBarcode(
       ok: true,
       needsReview: true,
       message_ar:
-        'استُوردت البيانات الخام فقط من Open Beauty Facts. لا تُستورد أي درجات أو تصنيفات خارجية، ويمكنك تعديل القائمة قبل التقييم.',
+        'استُوردت البيانات الخام فقط من Open Beauty Facts عبر API v3. لا تُستورد أي درجات أو تصنيفات خارجية، ويمكنك تعديل القائمة قبل التقييم.',
       source: 'open_beauty_facts',
       barcode,
       validation,
-      name: String(product.product_name_ar || product.product_name || ''),
+      name: String(product.product_name_ar || product.product_name || product.product_name_en || ''),
       brand: String(product.brands || ''),
       packageSize: String(product.quantity || ''),
-      ingredientsText: String(product.ingredients_text_ar || product.ingredients_text || ''),
+      ingredientsText: String(
+        product.ingredients_text_ar || product.ingredients_text || product.ingredients_text_en || '',
+      ),
     };
 
     await putCachedProduct({

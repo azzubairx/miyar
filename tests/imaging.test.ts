@@ -4,11 +4,13 @@ import {
   expandUpcE,
   formatFromDecoder,
   gs1CheckDigit,
+  nativeFormatLabel,
   validateBarcode,
 } from '../src/lib/imaging/barcode-format';
+import { buildV3ProductUrl, readV3Product } from '../src/lib/barcode-api';
 import { parseIngredients } from '../src/lib/imaging/ingredients';
 import { isNutritionRowText, parseNutritionLabel } from '../src/lib/imaging/nutrition';
-import { describeCameraError } from '../src/lib/imaging/useCamera';
+import { describeCameraError, preferredFocusMode } from '../src/lib/imaging/useCamera';
 import type { OcrLine } from '../src/lib/imaging/types';
 
 function line(text: string, confidence = 92, words: OcrLine['words'] = []): OcrLine {
@@ -260,5 +262,69 @@ describe('camera error messages', () => {
 
   it('falls back to a neutral message for unknown failures', () => {
     expect(describeCameraError(null)).toContain('تعذّر تشغيل الكاميرا');
+  });
+});
+
+describe('camera focus selection', () => {
+  it('prefers continuous autofocus when the device advertises it', () => {
+    expect(preferredFocusMode(['manual', 'continuous'])).toBe('continuous');
+  });
+
+  it('falls back to single-shot or manual instead of inventing support', () => {
+    expect(preferredFocusMode(['single-shot'])).toBe('single-shot');
+    expect(preferredFocusMode(['manual'])).toBe('manual');
+    expect(preferredFocusMode([])).toBeNull();
+    expect(preferredFocusMode(undefined)).toBeNull();
+  });
+
+  it('ignores modes the camera does not list', () => {
+    expect(preferredFocusMode(['none'])).toBeNull();
+  });
+});
+
+describe('native barcode detector formats', () => {
+  it('maps native format names to the same labels as ZXing', () => {
+    expect(nativeFormatLabel('ean_13')).toBe('EAN-13');
+    expect(nativeFormatLabel('ean_8')).toBe('EAN-8');
+    expect(nativeFormatLabel('upc_a')).toBe('UPC-A');
+    expect(nativeFormatLabel('upc_e')).toBe('UPC-E');
+    expect(nativeFormatLabel('itf_14')).toBe('GTIN-14');
+  });
+
+  it('keeps an unknown native format visible instead of dropping it', () => {
+    expect(nativeFormatLabel('code_128')).toBe('CODE_128');
+    expect(nativeFormatLabel('')).toBe('باركود');
+  });
+});
+
+describe('Open Food Facts / Open Beauty Facts API v3', () => {
+  it('reads a successful v3 product', () => {
+    const product = readV3Product({
+      status: 'success',
+      product: { product_name: 'Nutella', brands: 'Ferrero' },
+    });
+    expect(product?.product_name).toBe('Nutella');
+  });
+
+  it('accepts success_with_warnings and a missing status with a product', () => {
+    expect(readV3Product({ status: 'success_with_warnings', product: { code: '1' } })?.code).toBe('1');
+    expect(readV3Product({ product: { code: '2' } })?.code).toBe('2');
+  });
+
+  it('returns null for failure or a malformed payload', () => {
+    expect(readV3Product({ status: 'failure', product: null })).toBeNull();
+    expect(readV3Product({ status: 'unexpected', product: { code: '3' } })).toBeNull();
+    expect(readV3Product(null)).toBeNull();
+    expect(readV3Product('not-json')).toBeNull();
+  });
+
+  it('builds a v3 URL with encoded barcode and explicit fields', () => {
+    const url = buildV3ProductUrl('https://world.openfoodfacts.org/', '3017 620', [
+      'product_name',
+      'brands',
+    ]);
+    expect(url).toBe(
+      'https://world.openfoodfacts.org/api/v3/product/3017%20620?fields=product_name%2Cbrands',
+    );
   });
 });

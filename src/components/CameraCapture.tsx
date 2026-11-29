@@ -7,6 +7,7 @@ import {
   StopIcon,
   SwitchCameraIcon,
 } from './Icons';
+import CameraStageFocus from './CameraStageFocus';
 import { captureVideoFrame } from '../lib/imaging/image';
 import { useCamera } from '../lib/imaging/useCamera';
 
@@ -87,6 +88,10 @@ export default function CameraCapture({
           <span className="camera-guide-corner bl" />
           <span className="camera-guide-corner br" />
         </div>
+        <CameraStageFocus
+          focusAt={camera.focusAt}
+          enabled={camera.state === 'active' && camera.focusSupported}
+        />
 
         {camera.state === 'starting' && (
           <div className="camera-overlay">
@@ -106,6 +111,9 @@ export default function CameraCapture({
       </div>
 
       <p className="camera-guide-label">{guide}</p>
+      {camera.focusSupported && (
+        <p className="camera-focus-hint">اضغط على نقطة في الصورة لضبط التركيز</p>
+      )}
       {localError && <p className="camera-error">{localError}</p>}
 
       <div className="camera-controls">

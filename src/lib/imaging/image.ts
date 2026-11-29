@@ -349,13 +349,52 @@ function enhanceCanvas(
   return canvas;
 }
 
-export function captureVideoFrame(
+interface PhotoCapture {
+  takePhoto(): Promise<Blob>;
+}
+
+type ImageCaptureConstructor = new (track: MediaStreamTrack) => PhotoCapture;
+
+function imageCaptureConstructor(): ImageCaptureConstructor | null {
+  const candidate = (globalThis as { ImageCapture?: ImageCaptureConstructor }).ImageCapture;
+  return typeof candidate === 'function' ? candidate : null;
+}
+
+async function downscalePhoto(blob: Blob, maxDimension: number): Promise<Blob> {
+  const image = await loadImage(blob);
+  const canvas = drawToCanvas(image, maxDimension, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (result) => (result ? resolve(result) : reject(new Error('تعذّر ضغط الصورة.'))),
+      'image/jpeg',
+      0.92,
+    );
+  });
+}
+
+export async function captureVideoFrame(
   video: HTMLVideoElement,
   maxDimension = 1600,
 ): Promise<Blob> {
   if (!video.videoWidth || !video.videoHeight) {
-    return Promise.reject(new Error('الكاميرا لم تجهز الصورة بعد. انتظر لحظة ثم أعد المحاولة.'));
+    throw new Error('الكاميرا لم تجهز الصورة بعد. انتظر لحظة ثم أعد المحاولة.');
   }
+
+  // ImageCapture reads the full still resolution instead of the preview frame,
+  // which keeps small label text legible after downscaling. Unsupported
+  // browsers fall back to the canvas path below.
+  const stream = video.srcObject as MediaStream | null;
+  const track = stream?.getVideoTracks?.()[0];
+  const Constructor = track ? imageCaptureConstructor() : null;
+  if (Constructor && track) {
+    try {
+      const photo = await new Constructor(track).takePhoto();
+      if (photo.size > 0) return await downscalePhoto(photo, maxDimension);
+    } catch {
+      /* Some devices expose ImageCapture but reject takePhoto. */
+    }
+  }
+
   const scale = Math.min(1, maxDimension / Math.max(video.videoWidth, video.videoHeight));
   const width = Math.max(1, Math.round(video.videoWidth * scale));
   const height = Math.max(1, Math.round(video.videoHeight * scale));
@@ -363,7 +402,7 @@ export function captureVideoFrame(
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
-  if (!context) return Promise.reject(new Error('تعذّر التقاط الصورة.'));
+  if (!context) throw new Error('تعذّر التقاط الصورة.');
   context.drawImage(video, 0, 0, width, height);
   return new Promise((resolve, reject) => {
     canvas.toBlob(

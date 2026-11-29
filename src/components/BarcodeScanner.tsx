@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon, FlashIcon, ScanIcon, SwitchCameraIcon } from './Icons';
+import CameraStageFocus from './CameraStageFocus';
 import { useCamera } from '../lib/imaging/useCamera';
 import type { BarcodeDecodeResult } from '../lib/imaging/types';
+import type { BarcodeReader } from '../lib/imaging/barcode-scanner';
 
 const DUPLICATE_WINDOW_MS = 2500;
+const SCAN_INTERVAL_MS = 120;
+const FOCUS_INTERVAL_MS = 4000;
 
 export default function BarcodeScanner({
   onDecoded,
@@ -40,48 +44,87 @@ export default function BarcodeScanner({
 
   useEffect(() => {
     if (camera.state !== 'active') return;
+    const video = camera.videoRef.current;
+    if (!video) return;
+
     let cancelled = false;
+    let frameHandle = 0;
     let timer = 0;
+    let readerPromise: Promise<BarcodeReader> | null = null;
+    let lastScan = 0;
+    let lastFocus = 0;
+
+    const getReader = () => {
+      if (!readerPromise) {
+        readerPromise = import('../lib/imaging/barcode-scanner').then((module) =>
+          module.createBarcodeReader(),
+        );
+      }
+      return readerPromise;
+    };
+
+    const accept = (result: BarcodeDecodeResult) => {
+      const now = Date.now();
+      const last = lastRef.current;
+      if (last && last.text === result.text && now - last.at <= DUPLICATE_WINDOW_MS) return;
+      lastRef.current = { text: result.text, at: now };
+      setStatus(`تمت قراءة ${result.format}: ${result.text}`);
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        navigator.vibrate(60);
+      }
+      stopRef.current();
+      onDecodedRef.current(result);
+    };
+
+    const schedule = () => {
+      if (cancelled) return;
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        frameHandle = video.requestVideoFrameCallback(() => void tick());
+      } else {
+        timer = window.setTimeout(() => void tick(), 250);
+      }
+    };
 
     const tick = async () => {
       if (cancelled) return;
-      const video = camera.videoRef.current;
-      if (video && !decodingRef.current) {
+      const now = performance.now();
+      if (now - lastFocus >= FOCUS_INTERVAL_MS) {
+        lastFocus = now;
+        void camera.ensureFocus();
+      }
+
+      if (
+        video.readyState >= 2 &&
+        !decodingRef.current &&
+        now - lastScan >= SCAN_INTERVAL_MS
+      ) {
+        lastScan = now;
         decodingRef.current = true;
         try {
-          const { decodeBarcodeFromImage, videoFrameToImageData } = await import(
-            '../lib/imaging/barcode-scanner'
-          );
-          const frame = videoFrameToImageData(video, 1280);
-          if (frame) {
-            const result = await decodeBarcodeFromImage(frame);
-            if (result && !cancelled) {
-              const now = Date.now();
-              const last = lastRef.current;
-              if (!last || last.text !== result.text || now - last.at > DUPLICATE_WINDOW_MS) {
-                lastRef.current = { text: result.text, at: now };
-                setStatus(`تمت قراءة ${result.format}: ${result.text}`);
-                stopRef.current();
-                onDecodedRef.current(result);
-                return;
-              }
-            }
-          }
+          const reader = await getReader();
+          // Native BarcodeDetector reads the video element directly; the
+          // ZXing fallback converts the current frame to ImageData itself.
+          const result = await reader.decode(video);
+          if (result && !cancelled) accept(result);
         } catch (caught) {
           if (!cancelled) setError((caught as Error).message);
         } finally {
           decodingRef.current = false;
         }
       }
-      if (!cancelled) timer = window.setTimeout(tick, 300);
+
+      schedule();
     };
 
-    timer = window.setTimeout(tick, 250);
+    schedule();
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (frameHandle && typeof video.cancelVideoFrameCallback === 'function') {
+        video.cancelVideoFrameCallback(frameHandle);
+      }
+      if (timer) window.clearTimeout(timer);
     };
-  }, [camera.state, camera.videoRef]);
+  }, [camera.state, camera.videoRef, camera.ensureFocus]);
 
   return (
     <div className="camera-panel barcode-scanner" role="dialog" aria-modal="true" aria-label="ماسح الباركود">
@@ -106,6 +149,10 @@ export default function BarcodeScanner({
         <div className="barcode-guide" aria-hidden="true">
           <span className="barcode-laser" />
         </div>
+        <CameraStageFocus
+          focusAt={camera.focusAt}
+          enabled={camera.state === 'active' && camera.focusSupported}
+        />
 
         {starting && camera.state !== 'error' && (
           <div className="camera-overlay">
@@ -125,6 +172,9 @@ export default function BarcodeScanner({
       </div>
 
       <p className="camera-guide-label">{status}</p>
+      {camera.focusSupported && (
+        <p className="camera-focus-hint">اضغط على أي نقطة في الصورة لضبط التركيز</p>
+      )}
       {error && <p className="camera-error">{error}</p>}
 
       <div className="camera-controls">

@@ -3391,6 +3391,38 @@ svg {
   position: absolute;
   inset: 9%;
   pointer-events: none;
+  z-index: 1;
+}
+.camera-focus-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  touch-action: manipulation;
+  cursor: crosshair;
+}
+.camera-focus-ring {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border: 2px solid rgba(246, 241, 231, 0.92);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(5, 21, 18, 0.5), 0 0 18px rgba(246, 241, 231, 0.35);
+  pointer-events: none;
+  animation: camera-focus-pulse 0.9s ease-out forwards;
+}
+@keyframes camera-focus-pulse {
+  0% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.92);
+    opacity: 0;
+  }
 }
 .camera-guide-corner {
   position: absolute;
@@ -3433,6 +3465,7 @@ svg {
   background: rgba(5, 21, 18, 0.82);
   padding: 20px;
   text-align: center;
+  z-index: 3;
 }
 .camera-overlay p {
   margin: 0;
@@ -3449,6 +3482,14 @@ svg {
   text-align: center;
   font-size: 0.78rem;
   color: rgba(246, 241, 231, 0.8);
+}
+.camera-focus-hint {
+  width: 100%;
+  max-width: 620px;
+  margin: 2px auto 0;
+  text-align: center;
+  font-size: 0.7rem;
+  color: rgba(246, 241, 231, 0.55);
 }
 .camera-error {
   width: 100%;
