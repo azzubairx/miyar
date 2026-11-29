@@ -1,0 +1,236 @@
+# قاعدة البيانات والخادم — مِعيار
+
+## 1. النطاق
+
+هذه الوثيقة تصف **طبقة البيانات الموسعة** التي تعمل على خادم PostgreSQL مستقل عن تطبيق الويب الثابت. التطبيق المنشور على GitHub Pages يظل يحمل لقطة معرفة منسّقة ومُصدَّرة (`src/database/*.json`)؛ لا يُنسخ كامل الجدول إلى المتصفح.
+
+الهدف هو استيعاب مئات الآلاف من سجلات المنتجات والمواد، مع الحفاظ على المصدر والإصدار وإمكانية التتبع، لا الوصول إلى رقم كبير بأي ثمن.
+
+```
+ملف مصدر محفوظ (data/raw)
+  → مستورد (adapter)
+  → تطبيع وتحقق
+  → staging_records
+  → فحص ترخيص ومراجعة
+  → جداول الإنتاج (مواد، منتجات، حدود، تقييمات)
+  → سجل تدقيقي + إصدار مصدر
+```
+
+## 2. المتطلبات
+
+- PostgreSQL 15 أو أحدث.
+- الامتدادان `pgcrypto` (لتوليد UUID) و`pg_trgm` (للبحث التقريبي). يُنشئهما المخطط تلقائيًا، وقد يحتاج المستخدم صلاحية إنشاء امتدادات.
+- Node.js 20+ لتشغيل المستورد وواجهة البحث.
+- `DATABASE_URL` بصيغة `postgres://user:password@host:5432/miyar`.
+
+## 3. الترحيل
+
+```bash
+export DATABASE_URL="postgres://miyar:secret@localhost:5432/miyar"
+npm run db:migrate
+```
+
+ينفّذ `ingestion/migrate.ts` الملفين `db/schema.sql` ثم `db/views.sql` داخل معاملة واحدة. أي فشل يتراجع بالكامل. لا حاجة إلى `psql` محلي.
+
+> المخطط يستخدم `CREATE ... IF NOT EXISTS` و`DO $$ ... EXCEPTION WHEN duplicate_object`، لذلك إعادة الترحيل آمنة، لكنها **لا** تنفّذ ترقيات هجرة تلقائية للأعمدة. تغيير بنية جدول قائم يحتاج ملف هجرة مستقلًا ومراجعة.
+
+## 4. وحدات المخطط
+
+| الوحدة | الجداول | الغرض |
+|---|---|---|
+| الهوية والمصادر | `jurisdictions`, `source_registry`, `source_documents`, `source_versions`, `data_import_logs`, `staging_records` | من أين جاءت القيمة، وأي إصدار، وهل الترخيص يسمح بها. |
+| المواد | `chemical_substances`, `substance_identifiers`, `substance_synonyms` | مادة كيميائية واحدة بمعرّف داخلي، مع CAS/EC/E/INS/INCI/PubChem/InChIKey وأسماء متعددة. |
+| الاستخدام الغذائي | `food_additives`, `food_products`, `nutrient_composition` | الإضافات والمنتجات الغذائية والتركيب الغذائي منفصلة عن المواد. |
+| الاستخدام التجميلي | `cosmetic_ingredients`, `cosmetic_products`, `product_label_records` | المكونات والمنتجات التجميلية ونص الملصق الخام. |
+| التنظيم والعلم | `regulatory_limits`, `scientific_assessments`, `toxicological_endpoints` | شروط لكل ولاية قضائية، وآراء علمية، ونقاط سمية. |
+| التدقيق | `record_audit_log` | قبل/بعد لكل إدراج أو تحديث أو دمج أو رفض. |
+
+### 4.1 قواعد ثابتة
+
+1. **مادة واحدة، استخدامات متعددة.** `chemical_substances` هي الهوية؛ `food_additives` و`cosmetic_ingredients` سجلان منفصلان يمكن أن يشيرا إلى المادة نفسها.
+2. **المنتج ليس دليلًا.** `food_products` و`cosmetic_products` بيانات كتالوج وصفية، وليست تقييمًا صحيًا.
+3. **الحد التنظيمي مرتبط بولاية قضائية.** لا يُدمج حد الاتحاد الأوروبي مع حد الدستور الغذائي في قيمة واحدة. التعارض يُحفظ في صفوف منفصلة ويظهر في `v_regulatory_conflicts`.
+4. **لا كتابة بلا مصدر.** كل صف إنتاج يحمل `source_id` و`source_version_id` و`retrieved_at` (وحيث ينطبق `source_document_id` و`source_record_id`).
+5. **لا تحديث صامت.** المستورد يقارن بصمة السجل (`metadata._record_hash` أو `record_hash`) ويتخطى غير المتغير، ويكتب `record_audit_log` عند التغيير.
+6. **التحقق ليس ادعاءً.** كل سجل يبدأ `unverified`. لا يتحول إلى `manually_verified` إلا بمراجعة بشرية.
+
+### 4.2 الحالات والقيم
+
+- `verification_state`: `unverified`, `machine_checked`, `manually_verified`, `disputed`, `deprecated`.
+- `license_status`: `verified`, `needs_review`, `restricted`, `unknown`.
+- `legal_status`: `prohibited`, `restricted`, `permitted`, `conditional`, `not_listed`.
+- `limit_kind`: `prohibition`, `max_concentration`, `max_level`, `condition`, `labelling`, `other`.
+
+## 5. سجل المصادر وبوابة الترخيص
+
+الملف `ingestion/sources.json` هو سجل بشري المراجعة، ويُزامَن مع `source_registry` في كل تشغيل.
+
+| حالة الترخيص | القرار | أين تُكتب البيانات |
+|---|---|---|
+| `verified` | مسموح | staging ثم جداول الإنتاج |
+| `needs_review` | مسموح بحدود | staging فقط، ولا تُرقّى تلقائيًا |
+| `restricted` | مرفوض | لا شيء |
+| `unknown` | مرفوض | لا شيء |
+
+قاعدة `needs_review` ليست شكًا في جودة المصدر، بل في حق إعادة الاستخدام. لا يغيّر المستورد الحالة تلقائيًا؛ يعدّلها مشرف بعد توثيق الترخيص.
+
+المصادر الحالية:
+
+| المفتاح | الترخيص | المستورد | الحالة |
+|---|---|---|---|
+| `usda-fdc` | verified (عمل حكومي أمريكي) | `usda-fdc-branded` | منفّذ لملف Branded فقط |
+| `open-food-facts` | verified (ODbL + CC BY-SA) | `open-food-facts-jsonl` | منفّذ |
+| `open-beauty-facts` | verified (ODbL + CC BY-SA) | `open-beauty-facts-jsonl` | منفّذ |
+| `eu-cosing` | needs_review | `eu-cosing-csv` | منفّذ لكن الإنتاج محجوب حتى توثيق الترخيص |
+| `efsa-openfoodtox`, `codex-gsfa`, `jecfa`, `fao-infoods`, `anses-ciqual`, `uk-cofid`, `pubchem`, `sccs`, `echa`, `fda-cosmetics` | needs_review | planned | غير قابلة للاستيراد |
+| `cir` | restricted | planned | مرفوض |
+
+## 6. المستوردات المنفّذة
+
+| المفتاح | الملف المتوقع | الكيان | ما لا يفعله |
+|---|---|---|---|
+| `usda-fdc-branded` | `branded_food.csv` أو `.csv.gz` | `food_product` | لا يربط `food_nutrient.csv`، ولا يستنتج قيمًا غذائية. |
+| `open-food-facts-jsonl` | `.jsonl` أو `.jsonl.gz` | `food_product` | لا يفسّر Nutri-Score/NOVA، ولا يرفع الصور، ويحفظ النص الخام للمراجعة. |
+| `open-beauty-facts-jsonl` | `.jsonl` أو `.jsonl.gz` | `cosmetic_product` | لا يستنتج تراكيز من ترتيب INCI. |
+| `eu-cosing-csv` | تصدير CSV بفاصلة أو فاصلة منقوطة | `cosmetic_ingredient` | لا يحوّل نص القيود إلى `regulatory_limits`؛ يحفظه في `metadata` للمراجعة. |
+
+## 7. تشغيل الاستيراد
+
+```bash
+# عرض المصادر وحالة كل مستورد
+npm run ingest -- sources
+
+# تحقق بلا قاعدة بيانات (تحليل + تحقق فقط)
+npm run ingest -- ingest \
+  --source open-food-facts \
+  --file data/raw/openfoodfacts-products.jsonl \
+  --version 2026-11 \
+  --dry-run
+
+# استيراد كامل (مصدر verified)
+npm run ingest -- ingest \
+  --source open-food-facts \
+  --file data/raw/openfoodfacts-products.jsonl \
+  --version 2026-11
+
+# مصدر قيد المراجعة: staging فقط
+npm run ingest -- ingest \
+  --source eu-cosing \
+  --file data/raw/cosing.csv \
+  --version 2026-11
+```
+
+خيارات إضافية: `--staging-only` لفرض staging، `--force` لإعادة استيراد نفس البصمة، `--max-rows N` لاختبار سريع، و`--json` للملخص الآلي.
+
+### 7.1 دورة التشغيل
+
+1. **الحيازة:** يُنزَّل الملف يدويًا أو بسكربت مصدر إلى `data/raw/` (غير مُتتبَّع في Git).
+2. **الحفظ:** لا يُعدَّل الملف الأصلي. تُحسب بصمة SHA-256 وتُسجَّل في `source_versions`.
+3. **التحليل:** يقرأ المستورد الملف تدفقًا (streaming) دون تحميله كاملًا في الذاكرة.
+4. **التحقق:** يرفض الصفوف ناقصة الحقول أو ذات القيم غير المسموحة، ويحفظ أسباب الرفض.
+5. **التطبيع:** يوحّد الأسماء للمطابقة فقط، ويحفظ النص الأصلي للعرض.
+6. **المرحلة:** تُكتب الصفوف في `staging_records` مع بصمة لكل صف.
+7. **الترقية:** تُرقّى الصفوف الصالحة فقط، على دفعات قابلة للاستئناف، مع معاملة لكل دفعة.
+8. **التسجيل:** يُحدَّث `data_import_logs` و`source_versions` بالعدّادات الفعلية.
+
+إعادة تشغيل نفس الإصدار بنفس البصمة تُتخطى تلقائيًا ما لم يُستخدم `--force`. البصمة هي هوية النسخة، لا اسم الملف.
+
+### 7.2 الاستئناف والفشل
+
+- كل دفعة ترقية معاملة مستقلة. فشل صف واحد يُعلَّم `invalid` مع سبب، ولا يُسقط بقية الدفعة.
+- إذا فشل التشغيل ككل، يُسجَّل `status = failed` مع `error_summary`، وتبقى الصفوف في staging.
+- إعادة التشغيل تُنشئ `data_import_logs` جديدًا؛ السجلات القديمة تبقى للسجل.
+
+### 7.3 مطابقة مراحل المواصفة
+
+| المرحلة | التنفيذ في هذا المستودع |
+|---|---|
+| الحيازة (acquisition) | تنزيل يدوي/خارجي إلى `data/raw/`، وروابط المصدر في `sources.json`. |
+| الحفظ (preservation) | الملف لا يُعدَّل؛ بصمة SHA-256 و`file_path` في `source_versions`. |
+| التحليل (parse) | مستورد مستقل لكل مصدر في `ingestion/adapters/`، قراءة تدفقية. |
+| التحقق (validate) | `ingestion/lib/validate.ts` + قيود المخطط + `NOT NULL`/`CHECK`. |
+| التنظيف (clean) | `normalizeName`/`normalizeIdentifierValue` للمطابقة فقط، مع حفظ النص الأصلي. |
+| الحل (resolve) | معرّف المادة: InChIKey/CAS/EC/PubChem/E/INS ثم الاسم المطبّع، دون تخمين. |
+| المطابقة (reconcile) | الشروط المتعارضة تُحفظ صفوفًا منفصلة وتظهر في `v_regulatory_conflicts`. |
+| إزالة التكرار (dedupe) | بصمة صف داخل الدفعة، وفهارس فريدة، وعرض `v_duplicate_substances` للمراجعة. |
+| الإسناد (attribute) | `source_id`, `source_version_id`, `source_record_id`, `retrieved_at`, `source_document_id`. |
+| فحوص الجودة | عروض `v_*` وتقرير `npm run quality`. |
+| المرحلة (staging) | `staging_records` مع حالة وأسباب رفض. |
+| الاستيراد المضبوط | `promoteStaging` على دفعات، مع تدقيق لكل تغيير. |
+
+## 8. واجهة البحث (للقراءة فقط)
+
+```bash
+PORT=8787 DATABASE_URL=... npm run api
+```
+
+| المسار | الوصف |
+|---|---|
+| `GET /health` | فحص الاتصال. |
+| `GET /api/search?q=...` | بحث المواد. يجرّب المعرّفات الدقيقة أولًا ثم البحث النصي. |
+| `GET /api/substances/:id` | تفاصيل مادة: معرّفات، مرادفات، استخدام غذائي/تجميلي، حدود، تقييمات. |
+| `GET /api/products/search?q=...&kind=food\|cosmetic\|all` | بحث المنتجات بالاسم أو العلامة. |
+| `GET /api/products/food/:barcode` | منتج غذائي بباركود مطبّع. |
+| `GET /api/products/cosmetic/:barcode` | منتج تجميلي بباركود مطبّع. |
+| `GET /api/quality` | تقرير الجودة من العروض. |
+| `GET /api/sources` | سجل المصادر وحالة الترخيص وآخر استيراد. |
+
+### 8.1 ترتيب البحث
+
+1. **معرّف دقيق:** CAS (مع تحقق رقم التحقق)، EC، رقم E، INS، `CID:`، InChIKey.
+2. **تطابق معرّف مخزّن:** `substance_identifiers` أو الأعمدة الأساسية.
+3. **بحث نصي:** `tsvector` ثم تشابه trigram على الاسم الإنجليزي والعربي والمرادفات.
+4. **الوسم:** كل نتيجة تحمل `match: "exact"` أو `match: "fuzzy"`. النتيجة التقريبية لا تُعرض كهوية مؤكدة.
+
+الحد الأقصى `limit=100`، والترقيم عبر `offset` و`nextOffset`. الاستعلامات مُعاملة (parameterized) ولا تُبنى بالنص. الواجهة عامة للقراءة فقط، مع حد طلبات بسيط في الذاكرة (120/دقيقة افتراضيًا) ورؤوس أمان أساسية. لا توجد مصادقة كتابة لأن الخادم لا يقبل الكتابة.
+
+## 9. تقرير الجودة
+
+```bash
+npm run quality          # Markdown
+npm run quality -- --json
+```
+
+كل رقم في التقرير يأتي من `v_quality_overview` و`v_quality_by_source` والجداول نفسها. قاعدة فارغة تُظهر أصفارًا. لا يوجد رقم ثابت أو مُقدَّر في الكود.
+
+العروض المساعدة:
+
+| العرض | المعنى |
+|---|---|
+| `v_quality_overview` | عدّادات عامة، مصادر موثقة، سجلات تنتظر التحقق، تكرارات محتملة، مواد بلا معرّفات، سجلات قديمة. |
+| `v_quality_by_source` | آخر استيراد، عدد النسخ، نجاح/فشل لكل مصدر. |
+| `v_duplicate_substances` | تكرار محتمل حسب CAS/EC/PubChem/InChIKey/المعرّفات. |
+| `v_missing_identifiers` | مواد بلا أي معرّف. |
+| `v_unverified_by_table` | إجمالي وغير مُراجَع لكل جدول. |
+| `v_regulatory_conflicts` | شروط متعارضة لنفس المادة/الولاية/السياق. |
+| `v_stale_records` | ما لم يُراجَع خلال 24 شهرًا. |
+| `v_substance_search` | صف مادة مع معرّفاتها ومرادفاتها. |
+
+## 10. النسخ الاحتياطي والاستعادة
+
+```bash
+DATABASE_URL=... BACKUP_DIR=/var/backups/miyar RETENTION_DAYS=30 npm run backup
+```
+
+- `pg_dump --format=custom --compress=9` مع SHA-256.
+- الحذف التلقائي يقتصر على ملفات النمط `miyar-*.dump` و`miyar-*.dump.sha256` الأقدم من المدة.
+- الاستعادة:
+
+```bash
+pg_restore --dbname="$DATABASE_URL" --clean --if-exists backups/miyar-20261129T020000Z.dump
+```
+
+## 11. الإصدار وإعادة الإنتاج
+
+- إصدار مجموعة البيانات = `source_versions.version_label` + بصمة الملف.
+- إصدار المنهجية يُسجَّل في وثائق المنهجية، وليس في صفوف البيانات.
+- يمكن إعادة إنتاج أي استيراد من الملف الأصلي + المستورد + إصدار المخطط.
+- لا يُعاد استخدام بيانات مصدر تغيّر ترخيصه: تُخفَّض حالته في السجل، وتُمنع الترقية التالية.
+
+## 12. القيود الحالية
+
+- لا يوجد خادم PostgreSQL في بيئة التطوير المحلية لهذا المستودع؛ المخطط والاستعلامات روجعت يدويًا ولم تُنفَّذ على قاعدة حية بعد.
+- لا توجد ملفات مصدر حقيقية محفوظة في Git؛ اختبار المستوردات يستخدم صفوفًا اصطناعية.
+- المستوردات المنفّذة تغطي أربعة مصادر فقط. الباقي مسجّل بـ `planned` ولا يمكن استيراده.
+- لا توجد مصادقة أو واجهة كتابة؛ الخادم للقراءة فقط.
+- لا توجد مهام مجدولة أو مراقبة إنتاج بعد.

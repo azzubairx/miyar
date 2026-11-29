@@ -1,0 +1,367 @@
+{
+  "schema_version": 1,
+  "reviewed_at": "2026-11-29",
+  "note": "License status is a human-reviewed gate, not an automatic claim. Sources marked needs_review or restricted cannot be imported into production tables until a maintainer updates this registry with evidence.",
+  "sources": [
+    {
+      "key": "usda-fdc",
+      "name": "USDA FoodData Central",
+      "organization": "U.S. Department of Agriculture",
+      "homepage": "https://fdc.nal.usda.gov/",
+      "jurisdiction": "US",
+      "license": {
+        "name": "U.S. Government Work (public domain)",
+        "url": "https://fdc.nal.usda.gov/download-datasets/",
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": false,
+        "share_alike": false,
+        "text_license": "Public domain (U.S. Government work)",
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": null,
+        "bulk_url": "https://fdc.nal.usda.gov/download-datasets/"
+      },
+      "adapter": "usda-fdc-branded",
+      "notes": "The branded CSV is implemented. Foundation/SR Legacy/FNDDS multi-file nutrient joins are planned and must not be claimed as imported until implemented and validated."
+    },
+    {
+      "key": "efsa-openfoodtox",
+      "name": "EFSA OpenFoodTox 3.0",
+      "organization": "European Food Safety Authority",
+      "homepage": "https://www.efsa.europa.eu/en/data-report/chemical-hazards-database-openfoodtox",
+      "jurisdiction": "EU",
+      "license": {
+        "name": "EFSA reuse terms (to verify)",
+        "url": "https://www.efsa.europa.eu/en/about/legal-notice",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": null,
+        "bulk_url": "https://www.efsa.europa.eu/en/data-report/chemical-hazards-database-openfoodtox"
+      },
+      "adapter": "planned",
+      "notes": "Hazard endpoints and reference values. Import is blocked until reuse terms and the exact dataset version are confirmed."
+    },
+    {
+      "key": "codex-gsfa",
+      "name": "Codex Alimentarius GSFA",
+      "organization": "FAO/WHO Codex Alimentarius",
+      "homepage": "https://codex.fao.org/codex-texts/codex-online-databases/gsfa",
+      "jurisdiction": "CODEX",
+      "license": {
+        "name": "FAO/WHO Codex reuse terms (to verify)",
+        "url": "https://www.fao.org/contact-us/terms/en/",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "manual",
+        "api_endpoint": null,
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "Food category permissions and maximum levels. No bulk export confirmed; controlled ingestion only after terms review."
+    },
+    {
+      "key": "jecfa",
+      "name": "WHO/FAO JECFA evaluations",
+      "organization": "WHO and FAO",
+      "homepage": "https://apps.who.int/food-additives-contaminants-jecfa-database/Home/",
+      "jurisdiction": "INTL",
+      "license": {
+        "name": "WHO/FAO reuse terms (to verify)",
+        "url": "https://www.who.int/about/policies/publishing/copyright",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "manual",
+        "api_endpoint": null,
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "ADIs and toxicological evaluations. Use source-linked records until a reusable bulk export is confirmed."
+    },
+    {
+      "key": "fao-infoods",
+      "name": "FAO/INFOODS food composition tables",
+      "organization": "FAO",
+      "homepage": "https://www.fao.org/food-composition/tables-and-databases/",
+      "jurisdiction": "INTL",
+      "license": {
+        "name": "Per-dataset licences (to verify)",
+        "url": "https://www.fao.org/contact-us/terms/en/",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": null,
+        "bulk_url": "https://www.fao.org/food-composition/tables-and-databases/"
+      },
+      "adapter": "planned",
+      "notes": "Licences vary by national/regional dataset. Each dataset must be registered separately before import."
+    },
+    {
+      "key": "anses-ciqual",
+      "name": "ANSES Ciqual",
+      "organization": "ANSES (France)",
+      "homepage": "https://ciqual.anses.fr/",
+      "jurisdiction": "EU",
+      "license": {
+        "name": "ANSES reuse terms (to verify)",
+        "url": "https://ciqual.anses.fr/",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": null,
+        "bulk_url": "https://ciqual.anses.fr/"
+      },
+      "adapter": "planned",
+      "notes": "French food composition table. Confirm the exact table version and reuse terms before import."
+    },
+    {
+      "key": "uk-cofid",
+      "name": "UK Composition of Foods Integrated Dataset (CoFID)",
+      "organization": "Office for Health Improvement and Disparities (UK)",
+      "homepage": "https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid",
+      "jurisdiction": "UK",
+      "license": {
+        "name": "Open Government Licence v3.0 (to verify per file)",
+        "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": null,
+        "bulk_url": "https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid"
+      },
+      "adapter": "planned",
+      "notes": "Confirm OGL coverage for the specific spreadsheet and any third-party content."
+    },
+    {
+      "key": "eu-cosing",
+      "name": "European Commission CosIng",
+      "organization": "European Commission",
+      "homepage": "https://ec.europa.eu/growth/tools-databases/cosing/",
+      "jurisdiction": "EU",
+      "license": {
+        "name": "European Commission reuse decision 2011/833/EU (to verify)",
+        "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32011D0833",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": null,
+        "bulk_url": "https://ec.europa.eu/growth/tools-databases/cosing/"
+      },
+      "adapter": "eu-cosing-csv",
+      "notes": "CSV export adapter is implemented, but import is gated until the reuse decision and third-party rights are recorded as verified."
+    },
+    {
+      "key": "pubchem",
+      "name": "PubChem",
+      "organization": "National Library of Medicine (US)",
+      "homepage": "https://pubchem.ncbi.nlm.nih.gov/",
+      "jurisdiction": "US",
+      "license": {
+        "name": "PubChem data terms; annotations may have separate licences",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/docs/policies",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "api",
+        "api_endpoint": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/",
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "Identifiers and properties only. Do not copy contributed annotations without checking their individual licence."
+    },
+    {
+      "key": "sccs",
+      "name": "SCCS opinions",
+      "organization": "Scientific Committee on Consumer Safety (EU)",
+      "homepage": "https://health.ec.europa.eu/scientific-committees/scientific-committee-consumer-safety-sccs/sccs-opinions_en",
+      "jurisdiction": "EU",
+      "license": {
+        "name": "European Commission reuse decision 2011/833/EU (to verify)",
+        "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32011D0833",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "manual",
+        "api_endpoint": null,
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "Source-linked opinions. Each opinion is registered as a source document with its own date and conclusion."
+    },
+    {
+      "key": "cir",
+      "name": "Cosmetic Ingredient Review (CIR)",
+      "organization": "Cosmetic Ingredient Review",
+      "homepage": "https://cir-reports.cir-safety.org/",
+      "jurisdiction": "US",
+      "license": {
+        "name": "CIR reports are copyrighted; reuse permission required",
+        "url": "https://cir-reports.cir-safety.org/",
+        "status": "restricted",
+        "commercial_reuse": false,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": "Proprietary reports",
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "linked",
+        "api_endpoint": null,
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "Do not copy report text. Link to the official report and store only identifiers and short factual conclusions permitted by the licence."
+    },
+    {
+      "key": "echa",
+      "name": "ECHA information on chemicals",
+      "organization": "European Chemicals Agency",
+      "homepage": "https://echa.europa.eu/information-on-chemicals",
+      "jurisdiction": "EU",
+      "license": {
+        "name": "ECHA legal notice / reuse terms (to verify)",
+        "url": "https://echa.europa.eu/legal-notice",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "api",
+        "api_endpoint": "https://echa.europa.eu/",
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "Substance identity and hazard classifications. Confirm the terms for each dataset."
+    },
+    {
+      "key": "fda-cosmetics",
+      "name": "FDA cosmetics prohibited and restricted ingredients",
+      "organization": "U.S. Food and Drug Administration",
+      "homepage": "https://www.fda.gov/cosmetics/cosmetics-laws-regulations/prohibited-restricted-ingredients-cosmetics",
+      "jurisdiction": "US",
+      "license": {
+        "name": "U.S. Government Work (public domain), third-party exceptions",
+        "url": "https://www.fda.gov/about-fda/about-website/website-policies",
+        "status": "needs_review",
+        "commercial_reuse": null,
+        "attribution_required": null,
+        "share_alike": null,
+        "text_license": null,
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "manual",
+        "api_endpoint": null,
+        "bulk_url": null
+      },
+      "adapter": "planned",
+      "notes": "Controlled ingestion of the official lists; do not copy third-party images or tables."
+    },
+    {
+      "key": "open-food-facts",
+      "name": "Open Food Facts",
+      "organization": "Open Food Facts",
+      "homepage": "https://world.openfoodfacts.org/",
+      "jurisdiction": "INTL",
+      "license": {
+        "name": "Open Database License (ODbL) 1.0 for the database; CC BY-SA 4.0 for contents and images",
+        "url": "https://world.openfoodfacts.org/terms-of-use",
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": true,
+        "share_alike": true,
+        "text_license": "CC BY-SA 4.0",
+        "image_license": "CC BY-SA 4.0 (per-image licence may differ)"
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": "https://world.openfoodfacts.org/api/v3/",
+        "bulk_url": "https://world.openfoodfacts.org/data"
+      },
+      "adapter": "open-food-facts-jsonl",
+      "notes": "Product catalogue only. User-contributed values are never scientific evidence. ODbL share-alike applies to derived databases."
+    },
+    {
+      "key": "open-beauty-facts",
+      "name": "Open Beauty Facts",
+      "organization": "Open Beauty Facts",
+      "homepage": "https://world.openbeautyfacts.org/",
+      "jurisdiction": "INTL",
+      "license": {
+        "name": "Open Database License (ODbL) 1.0 for the database; CC BY-SA 4.0 for contents and images",
+        "url": "https://world.openbeautyfacts.org/terms-of-use",
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": true,
+        "share_alike": true,
+        "text_license": "CC BY-SA 4.0",
+        "image_license": "CC BY-SA 4.0 (per-image licence may differ)"
+      },
+      "retrieval": {
+        "method": "bulk",
+        "api_endpoint": "https://world.openbeautyfacts.org/api/v3/",
+        "bulk_url": "https://world.openbeautyfacts.org/data"
+      },
+      "adapter": "open-beauty-facts-jsonl",
+      "notes": "Product catalogue only. Ingredients are user-contributed and must be reviewed before evaluation."
+    }
+  ]
+}

@@ -53,6 +53,25 @@ npm run validate   # التحقق من سلامة قاعدة المعرفة
 npm test           # تشغيل كل الاختبارات (Vitest)
 ```
 
+### طبقة البيانات الموسعة (اختيارية)
+
+توجد طبقة PostgreSQL منفصلة لاستيراد مصادر كبيرة وتتبع المصدر. لا تحتاجها لتشغيل الموقع، ولا تُشحن إلى المتصفح.
+
+```bash
+export DATABASE_URL="postgres://user:password@localhost:5432/miyar"
+npm run db:migrate                    # مخطط + عروض الجودة
+npm run ingest -- sources             # المصادر وحالة الترخيص
+npm run ingest -- ingest --source open-food-facts \
+  --file data/raw/products.jsonl --version 2026-11 --dry-run
+npm run quality                       # تقرير جودة من الاستعلامات الفعلية
+npm run api                           # خادم بحث للقراءة فقط على 8787
+npm run backup                        # نسخة احتياطية مضغوطة
+```
+
+راجع [docs/DATABASE-SERVER.md](docs/DATABASE-SERVER.md) للتفاصيل الكاملة، وبوابة الترخيص في [docs/DATA-SOURCES.md](docs/DATA-SOURCES.md).
+
+---
+
 لا يحتاج التقييم إلى خادم خلفي. بعد تحميل الصفحة تعمل المحركات محليًا. الاستيراد بالباركود اختياري ويستخدم Open Food Facts / Open Beauty Facts لجلب الحقول الخام فقط. التصوير وOCR والباركود يعملون داخل المتصفح دون رفع الصور.
 
 ---
@@ -95,11 +114,25 @@ miyar/
 │   ├── types/index.ts             # عقود المجال والتقييم
 │   ├── App.tsx
 │   └── main.tsx
+├── db/
+│   ├── schema.sql                 # مخطط PostgreSQL: مواد، منتجات، حدود، مصادر، تدقيق
+│   └── views.sql                  # عروض الجودة والتكرار والتعارض والبحث
+├── ingestion/
+│   ├── sources.json               # سجل المصادر وبوابة الترخيص
+│   ├── adapters/                  # USDA Branded، OFF/OBF JSONL، CosIng CSV
+│   ├── lib/                       # التطبيع، الترخيص، التحقق
+│   ├── db.ts                      # staging، الترقية، التدقيق، الجودة
+│   ├── pipeline.ts                # تنسيق الاستيراد
+│   ├── cli.ts                     # أوامر sources/ingest/quality/migrate
+│   └── migrate.ts                 # تطبيق المخطط والعروض
+├── server/
+│   └── api.ts                     # بحث للقراءة فقط: معرّفات دقيقة ثم fuzzy
 ├── scripts/
 │   ├── validate-data.ts           # تحقق آلي من القاعدة
+│   ├── backup-db.sh               # نسخ احتياطي مضغوط مع SHA-256
 │   ├── copy-vendor-assets.mjs     # نسخ أصول OCR/WASM
 │   └── sw-template.js             # قالب Service Worker
-├── tests/                         # 85 اختبارًا
+├── tests/                         # 109 اختبارًا
 └── docs/                          # الوثائق العشر
 ```
 
@@ -132,6 +165,7 @@ miyar/
 - الاستيراد بالباركود اختياري، وعند استخدامه يُرسل الباركود وحده إلى Open Food Facts أو Open Beauty Facts، ويمكن تعطيل البحث الخارجي كليًا.
 - لا تُرسل قائمة المكونات أو القيم الغذائية أو الصور إلى أي خدمة خارجية.
 - ملفات OCR والـWASM تُخزَّن في ذاكرة المتصفح للعمل دون اتصال، ويمكن حذفها بمسح بيانات الموقع.
+- طبقة PostgreSQL الموسعة اختيارية وتُدار على خادم منفصل؛ تطبيق الويب المنشور لا يتصل بها ولا يرسل إليها أي بيانات.
 
 ---
 
@@ -215,6 +249,10 @@ npx gh-pages -d dist     # أو ارفع محتويات dist إلى فرع gh-pa
 | منطق حساب FSA NPM | `src/lib/food/npm.ts` |
 | منطق مطابقة الإضافات | `src/lib/food/match.ts` |
 | منطق محرك التجميل | `src/lib/cosmetics/evaluate.ts` |
+| سجل المصادر وحالة الترخيص | `ingestion/sources.json` |
+| مخطط قاعدة البيانات الموسعة | `db/schema.sql` و`db/views.sql` |
+| مستورد مصدر جديد | `ingestion/adapters/` ثم تسجيله في `ingestion/adapters/index.ts` |
+| واجهة البحث | `server/api.ts` |
 | التطبيع والتقسيم | `src/lib/normalize.ts` |
 | التصميم والألوان والخطوط | `src/styles/global.css` |
 | النصوص التعريفية | `src/pages/*` |
@@ -230,7 +268,7 @@ npm run validate && npm test && npm run build
 ## الاختبارات والتحقق
 
 - `npm run validate`: يتحقق من تطابق العدادات، تفرد المعرّفات، وجود كل مرجع، صحة الحالات التنظيمية، وصحة الروابط.
-- `npm test`: 85 اختبارًا تغطي أمثلة FSA الرسمية الستة، عتبات النقاط، تحويلات الوحدات، استبعاد البروتين، مطابقة الإضافات، الحظر والتقييد وحدود التجميل، وسم مسببات الحساسية، التطبيع العربي، وسلامة قاعدة المعرفة، وتحليل جداول القيم الغذائية والمكونات، والتحقق من صيغ الباركود، ورسائل أخطاء الكاميرا.
+- `npm test`: 109 اختبارًا تغطي أمثلة FSA الرسمية الستة، عتبات النقاط، تحويلات الوحدات، استبعاد البروتين، مطابقة الإضافات، الحظر والتقييد وحدود التجميل، وسم مسببات الحساسية، التطبيع العربي، وسلامة قاعدة المعرفة، وتحليل جداول القيم الغذائية والمكونات، والتحقق من صيغ الباركود، ورسائل أخطاء الكاميرا، وبوابة الترخيص، وتطبيع المعرّفات، وتحقق الصفوف، ومستوردات المصادر، وكشف المعرّفات الدقيقة في البحث.
 - `npx tsc -b`: فحص TypeScript صارم.
 - `npm run build`: بناء إنتاج ناجح.
 
@@ -246,7 +284,8 @@ npm run validate && npm test && npm run build
 - [IMAGING.md](docs/IMAGING.md) — التصوير وOCR والباركود والخصوصية وقياس الدقة.
 - [SCIENTIFIC-METHODOLOGY.md](docs/SCIENTIFIC-METHODOLOGY.md) — المنهجية العلمية بالتفصيل.
 - [DATA-SOURCES.md](docs/DATA-SOURCES.md) — مصادر البيانات وسياسة التحقق.
-- [DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md) — مخطط قاعدة المعرفة.
+- [DATABASE-SCHEMA.md](docs/DATABASE-SCHEMA.md) — مخطط قاعدة المعرفة والجدول الموسع.
+- [DATABASE-SERVER.md](docs/DATABASE-SERVER.md) — PostgreSQL والاستيراد وبوابة الترخيص والبحث والنسخ الاحتياطي.
 - [CONTRIBUTING.md](docs/CONTRIBUTING.md) — كيف تساهم دون إضعاف الدقة.
 - [CHANGELOG.md](docs/CHANGELOG.md) — سجل الإصدارات.
 - [TESTING.md](docs/TESTING.md) — الاختبارات والتحقق اليدوي.
@@ -257,6 +296,7 @@ npm run validate && npm test && npm run build
 ## حدود أساسية
 
 - قاعدة المعرفة محدودة (21 + 50 مادة) وليست قائمة كاملة بملاحق الاتحاد الأوروبي.
+- طبقة PostgreSQL الموسعة لم تُنفَّذ على قاعدة حية بعد، وأربعة مستوردات فقط منفّذة؛ التفاصيل في [LIMITATIONS.md](docs/LIMITATIONS.md).
 - لا تحسب المنصة التعرض الفردي ولا الجرعة اليومية.
 - لا تقيّم الملوثات أو بقايا المبيدات أو مواد التغليف أو الميكروبات أو درجة المعالجة.
 - التصنيف الغذائي إعلاني بريطاني وليس تشخيصًا صحيًا.

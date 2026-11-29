@@ -3533,10 +3533,11 @@ svg {
 }
 .barcode-guide {
   position: absolute;
+  /* Anchor both inline edges so the frame stays centered in RTL as well. */
   inset-block-start: 50%;
-  inset-inline-start: 50%;
-  transform: translate(-50%, -50%);
-  width: 82%;
+  inset-inline-start: 9%;
+  inset-inline-end: 9%;
+  transform: translateY(-50%);
   height: 38%;
   border: 2px solid rgba(255, 217, 138, 0.9);
   border-radius: 8px;

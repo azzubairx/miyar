@@ -6,3 +6,7 @@ dist/
 .vite/
 coverage/
 public/ocr/
+.env
+.env.*
+data/raw/
+backups/

@@ -258,3 +258,40 @@
 - `limits` منفصلة عن الحالة لأن الحالة تصف الإذن/المنع، والحد يصف القيمة والقابلية.
 - `scientific_assessment` منفصل عن `regulatory_status` لأن الرأي العلمي قد يكون أوسع أو أقدم من الحالة النافذة.
 - `confidence` يصف قوة المصدر، و`verification_status` يصف اكتمال مراجعة البطاقة. لا يُخلطان.
+
+---
+
+## 11. مخطط الخادم الموسع (PostgreSQL)
+
+الملفات `db/schema.sql` و`db/views.sql` تضيف طبقة بيانات مستقلة عن لقطة JSON، مخصصة للاستيراد على نطاق واسع. التفاصيل التشغيلية الكاملة في [DATABASE-SERVER.md](DATABASE-SERVER.md).
+
+### 11.1 الفرق بين اللقطة والجدول
+
+| | لقطة JSON في المتصفح | قاعدة PostgreSQL |
+|---|---|---|
+| الغرض | تقييم فوري قابل للفحص | استيعاب مصادر كبيرة وتتبع كامل |
+| الحجم | 21 + 50 + 56 | مئات الآلاف إلى ملايين |
+| التحديث | يدوي مع إصدار قاعدة المعرفة | استيراد مُصدَّر بإصدار مصدر |
+| الظهور في الموقع | نعم | لا، إلا بتصدير منسّق |
+| التحقق | `verified` / `pending` / `partial` | `verification_state` بخمس حالات |
+
+### 11.2 الجداول الأساسية
+
+| الجدول | المفتاح/القيد المهم |
+|---|---|
+| `chemical_substances` | `inchikey` فريد عند وجوده؛ `normalized_name` للفهرسة. |
+| `substance_identifiers` | فريد `(scheme, value, coalesce(jurisdiction_code, ''))`. |
+| `food_additives` | `substance_id` فريد؛ الاستخدام الغذائي منفصل. |
+| `cosmetic_ingredients` | `substance_id` فريد؛ الاستخدام التجميلي منفصل. |
+| `food_products` / `cosmetic_products` | فريد `(source_id, source_record_id)`. |
+| `regulatory_limits` | فريد `record_hash`؛ `source_document_id` إلزامي. |
+| `scientific_assessments` | فريد `(source_document_id, body, assessment_id)` وبصمة اختيارية. |
+| `source_versions` | فريد `(source_id, version_label, checksum)`. |
+| `staging_records` | فريد `(import_log_id, record_hash)`. |
+
+### 11.3 قواعد الاتساق
+
+- `product_label_records` يفرض بمفتاح تحققي أن المنتج الغذائي أو التجميلي محدد، لا الاثنان.
+- `nutrient_composition` يستخدم فهرسًا فريدًا على `(food_product_id, nutrient_code, basis, coalesce(serving_size, 0))` حتى لا تتكرر القيم عند غياب حجم الحصة.
+- `search_vector` عمود مولّد في المواد والمنتجات؛ لا يُكتب يدويًا.
+- `record_audit_log.entity_id` من نوع `uuid`، وكل الكتابات تمر عبر دالة تدقيق واحدة.
