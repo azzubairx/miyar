@@ -3,6 +3,7 @@ import {
   CameraIcon,
   CloseIcon,
   FlashIcon,
+  FocusIcon,
   RotateIcon,
   StopIcon,
   SwitchCameraIcon,
@@ -31,6 +32,7 @@ export default function CameraCapture({
   const camera = useCamera('environment');
   const [capturing, setCapturing] = useState(false);
   const [localError, setLocalError] = useState('');
+  const [focusNote, setFocusNote] = useState('');
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -46,6 +48,16 @@ export default function CameraCapture({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const handleRefocus = async () => {
+    const applied = await camera.refocus();
+    setFocusNote(
+      applied
+        ? 'جارٍ إعادة ضبط التركيز…'
+        : 'هذا المتصفح لا يسمح بالتحكم في التركيز. جرّب الابتعاد قليلًا أو استخدم كاميرا النظام.',
+    );
+    window.setTimeout(() => setFocusNote(''), 3500);
+  };
 
   const handleCapture = async () => {
     const video = camera.videoRef.current;
@@ -92,6 +104,16 @@ export default function CameraCapture({
           focusAt={camera.focusAt}
           enabled={camera.state === 'active' && camera.focusSupported}
         />
+        <button
+          type="button"
+          className="camera-focus-reset"
+          onClick={() => void handleRefocus()}
+          disabled={camera.state !== 'active'}
+          aria-label="إعادة ضبط التركيز"
+        >
+          <FocusIcon size={16} />
+          <span>تركيز</span>
+        </button>
 
         {camera.state === 'starting' && (
           <div className="camera-overlay">
@@ -112,8 +134,9 @@ export default function CameraCapture({
 
       <p className="camera-guide-label">{guide}</p>
       {camera.focusSupported && (
-        <p className="camera-focus-hint">اضغط على نقطة في الصورة لضبط التركيز</p>
+        <p className="camera-focus-hint">اضغط على نقطة في الصورة أو زر «تركيز» لإعادة الضبط</p>
       )}
+      {focusNote && <p className="camera-focus-note">{focusNote}</p>}
       {localError && <p className="camera-error">{localError}</p>}
 
       <div className="camera-controls">

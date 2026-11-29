@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CloseIcon, FlashIcon, ScanIcon, SwitchCameraIcon } from './Icons';
+import { CloseIcon, FlashIcon, FocusIcon, ScanIcon, SwitchCameraIcon } from './Icons';
 import CameraStageFocus from './CameraStageFocus';
 import { useCamera } from '../lib/imaging/useCamera';
 import type { BarcodeDecodeResult } from '../lib/imaging/types';
@@ -8,6 +8,7 @@ import type { BarcodeReader } from '../lib/imaging/barcode-scanner';
 const DUPLICATE_WINDOW_MS = 2500;
 const SCAN_INTERVAL_MS = 120;
 const FOCUS_INTERVAL_MS = 4000;
+const FOCUS_RECOVERY_MS = 6000;
 
 export default function BarcodeScanner({
   onDecoded,
@@ -21,6 +22,7 @@ export default function BarcodeScanner({
   const camera = useCamera('environment');
   const [status, setStatus] = useState('وجّه الباركود داخل الإطار وثبّت الهاتف');
   const [error, setError] = useState('');
+  const [focusNote, setFocusNote] = useState('');
   const [starting, setStarting] = useState(true);
   const decodingRef = useRef(false);
   const lastRef = useRef<{ text: string; at: number } | null>(null);
@@ -53,6 +55,8 @@ export default function BarcodeScanner({
     let readerPromise: Promise<BarcodeReader> | null = null;
     let lastScan = 0;
     let lastFocus = 0;
+    let lastDecode = performance.now();
+    let lastRefocus = 0;
 
     const getReader = () => {
       if (!readerPromise) {
@@ -68,6 +72,7 @@ export default function BarcodeScanner({
       const last = lastRef.current;
       if (last && last.text === result.text && now - last.at <= DUPLICATE_WINDOW_MS) return;
       lastRef.current = { text: result.text, at: now };
+      lastDecode = performance.now();
       setStatus(`تمت قراءة ${result.format}: ${result.text}`);
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate(60);
@@ -91,6 +96,14 @@ export default function BarcodeScanner({
       if (now - lastFocus >= FOCUS_INTERVAL_MS) {
         lastFocus = now;
         void camera.ensureFocus();
+      }
+
+      // If the scanner has seen nothing for a while, force a real focus cycle.
+      // This is what recovers a lens that is stuck out of focus; re-applying
+      // continuous mode alone does not move it.
+      if (now - lastDecode >= FOCUS_RECOVERY_MS && now - lastRefocus >= FOCUS_RECOVERY_MS) {
+        lastRefocus = now;
+        void camera.refocus();
       }
 
       if (
@@ -124,7 +137,17 @@ export default function BarcodeScanner({
       }
       if (timer) window.clearTimeout(timer);
     };
-  }, [camera.state, camera.videoRef, camera.ensureFocus]);
+  }, [camera.state, camera.videoRef, camera.ensureFocus, camera.refocus]);
+
+  const handleRefocus = async () => {
+    const applied = await camera.refocus();
+    setFocusNote(
+      applied
+        ? 'جارٍ إعادة ضبط التركيز…'
+        : 'هذا المتصفح لا يسمح بالتحكم في التركيز. جرّب الابتعاد قليلًا أو استخدم كاميرا النظام.',
+    );
+    window.setTimeout(() => setFocusNote(''), 3500);
+  };
 
   return (
     <div className="camera-panel barcode-scanner" role="dialog" aria-modal="true" aria-label="ماسح الباركود">
@@ -153,6 +176,16 @@ export default function BarcodeScanner({
           focusAt={camera.focusAt}
           enabled={camera.state === 'active' && camera.focusSupported}
         />
+        <button
+          type="button"
+          className="camera-focus-reset"
+          onClick={() => void handleRefocus()}
+          disabled={camera.state !== 'active'}
+          aria-label="إعادة ضبط التركيز"
+        >
+          <FocusIcon size={16} />
+          <span>تركيز</span>
+        </button>
 
         {starting && camera.state !== 'error' && (
           <div className="camera-overlay">
@@ -173,8 +206,9 @@ export default function BarcodeScanner({
 
       <p className="camera-guide-label">{status}</p>
       {camera.focusSupported && (
-        <p className="camera-focus-hint">اضغط على أي نقطة في الصورة لضبط التركيز</p>
+        <p className="camera-focus-hint">اضغط على أي نقطة في الصورة أو زر «تركيز» لإعادة الضبط</p>
       )}
+      {focusNote && <p className="camera-focus-note">{focusNote}</p>}
       {error && <p className="camera-error">{error}</p>}
 
       <div className="camera-controls">

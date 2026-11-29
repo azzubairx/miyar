@@ -13,10 +13,6 @@ interface ExtendedCapabilities extends MediaTrackCapabilities {
   torch?: boolean;
 }
 
-interface ExtendedSettings extends MediaTrackSettings {
-  focusMode?: string;
-}
-
 interface UseCameraResult {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   state: CameraState;
@@ -31,6 +27,7 @@ interface UseCameraResult {
   switchCamera: () => Promise<void>;
   toggleTorch: () => Promise<void>;
   focusAt: (x: number, y: number) => Promise<boolean>;
+  refocus: (point?: CameraFocusPoint) => Promise<boolean>;
   ensureFocus: () => Promise<void>;
 }
 
@@ -83,29 +80,43 @@ function readCapabilities(track: MediaStreamTrack): ExtendedCapabilities | undef
   }
 }
 
-function readSettings(track: MediaStreamTrack): ExtendedSettings | undefined {
-  try {
-    return track.getSettings?.() as ExtendedSettings;
-  } catch {
-    return undefined;
-  }
-}
-
+/**
+ * Applies a focus mode. The basic constraint is tried first because some
+ * browsers honour `focusMode` only there; `advanced` is the fallback. A focus
+ * point is always best-effort and never blocks the mode itself, since
+ * `pointsOfInterest` is the least-supported part of the Image Capture API.
+ */
 async function applyFocus(
   track: MediaStreamTrack,
   mode: string,
   point?: CameraFocusPoint,
 ): Promise<boolean> {
-  const constraint: Record<string, unknown> = { focusMode: mode };
-  if (point) constraint.pointsOfInterest = [point];
+  let modeApplied = false;
   try {
-    await track.applyConstraints({
-      advanced: [constraint as MediaTrackConstraintSet],
-    });
-    return true;
+    await track.applyConstraints({ focusMode: mode } as unknown as MediaTrackConstraints);
+    modeApplied = true;
   } catch {
-    return false;
+    try {
+      await track.applyConstraints({
+        advanced: [{ focusMode: mode } as MediaTrackConstraintSet],
+      });
+      modeApplied = true;
+    } catch {
+      modeApplied = false;
+    }
   }
+
+  if (modeApplied && point) {
+    try {
+      await track.applyConstraints({
+        advanced: [{ pointsOfInterest: [point] } as MediaTrackConstraintSet],
+      });
+    } catch {
+      /* Point focus is unavailable; the mode still changed. */
+    }
+  }
+
+  return modeApplied;
 }
 
 function stopStream(stream: MediaStream | null): void {
@@ -121,6 +132,7 @@ function stopStream(stream: MediaStream | null): void {
  * Focus behaviour:
  * - requests continuous autofocus at start, because a fixed-focus stream makes
  *   barcodes and small label text unreadable at arm's length;
+ * - exposes `refocus` for a forced focus cycle (single-shot, then continuous);
  * - exposes `focusAt` for tap-to-focus using pointsOfInterest where supported;
  * - exposes `ensureFocus` so a scanning loop can restore continuous autofocus
  *   after a single-shot lock or a device that silently drops it.
@@ -129,6 +141,7 @@ export function useCamera(defaultFacing: CameraFacing = 'environment'): UseCamer
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const focusTimerRef = useRef(0);
+  const refocusingRef = useRef(false);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const [state, setState] = useState<CameraState>('idle');
   const [error, setError] = useState('');
@@ -171,7 +184,18 @@ export function useCamera(defaultFacing: CameraFacing = 'environment'): UseCamer
     const mode = preferredFocusMode(capabilities?.focusMode);
     setTorchSupported(Boolean(capabilities?.torch));
     setFocusSupported(Boolean(mode));
-    if (track && mode) await applyFocus(track, mode);
+    if (track && mode) {
+      await applyFocus(track, mode);
+      // A stream can start with the lens parked at infinity. One short
+      // single-shot pass makes it acquire focus immediately, then continuous
+      // autofocus takes over again.
+      if (mode === 'continuous' && capabilities?.focusMode?.includes('single-shot')) {
+        await applyFocus(track, 'single-shot', { x: 0.5, y: 0.5 });
+        window.setTimeout(() => {
+          void applyFocus(track, 'continuous');
+        }, 1500);
+      }
+    }
     setReady(true);
     setState('active');
   }, []);
@@ -256,38 +280,57 @@ export function useCamera(defaultFacing: CameraFacing = 'environment'): UseCamer
     }
   }, [torchOn]);
 
-  const focusAt = useCallback(async (x: number, y: number): Promise<boolean> => {
+  /**
+   * Forces a real focus cycle. Re-applying `continuous` on its own does not
+   * make a stuck lens refocus, so a `single-shot` pass is used where the device
+   * advertises it, then continuous autofocus is restored. Returns false when
+   * the browser exposes no focus control at all (for example iOS Safari).
+   */
+  const refocus = useCallback(async (point?: CameraFocusPoint): Promise<boolean> => {
     const track = streamRef.current?.getVideoTracks()[0];
-    if (!track) return false;
-    const modes = readCapabilities(track)?.focusMode;
-    if (!modes || modes.length === 0) return false;
+    if (!track || refocusingRef.current) return false;
 
-    const point = { x: clamp01(x), y: clamp01(y) };
-    let applied = false;
-    if (modes.includes('single-shot')) {
-      applied = await applyFocus(track, 'single-shot', point);
-    } else if (modes.includes('manual')) {
-      applied = await applyFocus(track, 'manual', point);
-    } else if (modes.includes('continuous')) {
-      applied = await applyFocus(track, 'continuous', point);
+    refocusingRef.current = true;
+    try {
+      const modes = readCapabilities(track)?.focusMode ?? [];
+      const target = point
+        ? { x: clamp01(point.x), y: clamp01(point.y) }
+        : { x: 0.5, y: 0.5 };
+
+      let applied = false;
+      if (modes.includes('single-shot') || modes.length === 0) {
+        applied = await applyFocus(track, 'single-shot', target);
+      } else if (modes.includes('continuous')) {
+        applied = await applyFocus(track, 'continuous', target);
+      } else if (modes.includes('manual')) {
+        applied = await applyFocus(track, 'manual', target);
+      }
+      if (!applied) return false;
+
+      if (modes.includes('continuous')) {
+        if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = window.setTimeout(() => {
+          focusTimerRef.current = 0;
+          void applyFocus(track, 'continuous');
+        }, 1500);
+      }
+      return true;
+    } finally {
+      refocusingRef.current = false;
     }
-    if (!applied) return false;
-
-    if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
-    focusTimerRef.current = window.setTimeout(() => {
-      focusTimerRef.current = 0;
-      void applyFocus(track, 'continuous');
-    }, 1800);
-    return true;
   }, []);
+
+  const focusAt = useCallback(
+    (x: number, y: number) => refocus({ x, y }),
+    [refocus],
+  );
 
   const ensureFocus = useCallback(async () => {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track) return;
-    const settings = readSettings(track);
-    // No reported mode means the platform manages focus itself; do not fight it.
-    if (!settings?.focusMode || settings.focusMode === 'continuous') return;
-    const mode = preferredFocusMode(readCapabilities(track)?.focusMode);
+    const modes = readCapabilities(track)?.focusMode;
+    if (!modes || modes.length === 0) return;
+    const mode = preferredFocusMode(modes);
     if (mode) await applyFocus(track, mode);
   }, []);
 
@@ -318,6 +361,7 @@ export function useCamera(defaultFacing: CameraFacing = 'environment'): UseCamer
     switchCamera,
     toggleTorch,
     focusAt,
+    refocus,
     ensureFocus,
   };
 }

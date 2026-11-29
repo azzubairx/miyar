@@ -199,6 +199,16 @@ export function FlashIcon({ size, ...props }: IconProps) {
   );
 }
 
+export function FocusIcon({ size, ...props }: IconProps) {
+  return (
+    <svg {...base(size)} {...props}>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+      <path d="M7 4H5a1 1 0 0 0-1 1v2M17 4h2a1 1 0 0 1 1 1v2M7 20H5a1 1 0 0 1-1-1v-2M17 20h2a1 1 0 0 0 1-1v-2" />
+    </svg>
+  );
+}
+
 export function StopIcon({ size, ...props }: IconProps) {
   return (
     <svg {...base(size)} {...props}>

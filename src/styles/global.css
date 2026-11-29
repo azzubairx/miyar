@@ -3491,6 +3491,36 @@ svg {
   font-size: 0.7rem;
   color: rgba(246, 241, 231, 0.55);
 }
+.camera-focus-reset {
+  position: absolute;
+  inset-block-end: 10px;
+  inset-inline-end: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid rgba(246, 241, 231, 0.35);
+  border-radius: 999px;
+  background: rgba(5, 21, 18, 0.72);
+  color: rgba(246, 241, 231, 0.92);
+  font-size: 0.7rem;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.camera-focus-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.camera-focus-note {
+  width: 100%;
+  max-width: 620px;
+  margin: 2px auto 0;
+  text-align: center;
+  font-size: 0.7rem;
+  line-height: 1.6;
+  color: rgba(255, 217, 138, 0.85);
+}
 .camera-error {
   width: 100%;
   max-width: 620px;
