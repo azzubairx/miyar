@@ -14,19 +14,48 @@ export interface FactsProductResponse {
   errors?: unknown[];
 }
 
-/** Returns the product for a successful v3 response, otherwise null. */
-export function readV3Product(payload: unknown): Record<string, unknown> | null {
-  if (!payload || typeof payload !== 'object') return null;
+/**
+ * The three outcomes the UI must tell apart:
+ * - `found`: the product exists and can be imported.
+ * - `not_found`: the service answered, but has no product for this barcode.
+ * - `error`: the service could not be reached or is temporarily unavailable.
+ *
+ * The public instances answer `404` with a JSON `status: "failure"` body for an
+ * unknown barcode, so an HTTP error alone must never be reported as offline.
+ */
+export type FactsLookup =
+  | { kind: 'found'; product: Record<string, unknown> }
+  | { kind: 'not_found' }
+  | { kind: 'error'; reason: 'rate_limited' | 'server' | 'timeout' | 'network' };
+
+/** Classifies a parsed v3 payload without looking at the HTTP status. */
+export function interpretV3Response(payload: unknown): FactsLookup {
+  if (!payload || typeof payload !== 'object') {
+    return { kind: 'error', reason: 'server' };
+  }
   const response = payload as FactsProductResponse;
-  if (response.status === 'failure') return null;
-  if (
+
+  if (response.status === 'failure') return { kind: 'not_found' };
+
+  const knownStatus =
     response.status === 'success' ||
     response.status === 'success_with_warnings' ||
-    response.status === undefined
-  ) {
-    return response.product ?? null;
+    response.status === undefined;
+
+  if (knownStatus && response.product && typeof response.product === 'object') {
+    return { kind: 'found', product: response.product };
   }
-  return null;
+
+  // A `success` response without a product body is still an empty answer.
+  if (knownStatus) return { kind: 'not_found' };
+
+  return { kind: 'error', reason: 'server' };
+}
+
+/** Returns the product for a successful v3 response, otherwise null. */
+export function readV3Product(payload: unknown): Record<string, unknown> | null {
+  const lookup = interpretV3Response(payload);
+  return lookup.kind === 'found' ? lookup.product : null;
 }
 
 /** Builds a v3 product URL with an explicit, minimal field list. */

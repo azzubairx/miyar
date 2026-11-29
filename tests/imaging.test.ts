@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   barcodeDigits,
   expandUpcE,
@@ -7,7 +7,12 @@ import {
   nativeFormatLabel,
   validateBarcode,
 } from '../src/lib/imaging/barcode-format';
-import { buildV3ProductUrl, readV3Product } from '../src/lib/barcode-api';
+import {
+  buildV3ProductUrl,
+  interpretV3Response,
+  readV3Product,
+} from '../src/lib/barcode-api';
+import { importCosmeticsBarcode, importFoodBarcode } from '../src/lib/barcode';
 import { parseIngredients } from '../src/lib/imaging/ingredients';
 import { isNutritionRowText, parseNutritionLabel } from '../src/lib/imaging/nutrition';
 import { describeCameraError, preferredFocusMode } from '../src/lib/imaging/useCamera';
@@ -326,5 +331,94 @@ describe('Open Food Facts / Open Beauty Facts API v3', () => {
     expect(url).toBe(
       'https://world.openfoodfacts.org/api/v3/product/3017%20620?fields=product_name%2Cbrands',
     );
+  });
+
+  it('classifies a v3 failure body as not found, not as a network error', () => {
+    expect(interpretV3Response({ status: 'failure', product: null })).toEqual({
+      kind: 'not_found',
+    });
+  });
+
+  it('classifies malformed payloads as server errors', () => {
+    expect(interpretV3Response(null)).toEqual({ kind: 'error', reason: 'server' });
+    expect(interpretV3Response('not-json')).toEqual({ kind: 'error', reason: 'server' });
+    expect(interpretV3Response({ status: 'unexpected' })).toEqual({
+      kind: 'error',
+      reason: 'server',
+    });
+  });
+});
+
+describe('barcode import error reporting', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubFetch(status: number, body: unknown) {
+    const spy = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', spy);
+    return spy;
+  }
+
+  const notFoundBody = (code: string) => ({
+    code,
+    status: 'failure',
+    product: null,
+    errors: [{ message: { id: 'product_not_found' } }],
+  });
+
+  it('reports a missing food product as "not found" instead of offline', async () => {
+    const spy = stubFetch(404, notFoundBody('3017620422003'));
+
+    const result = await importFoodBarcode('3017620422003');
+
+    expect(result.ok).toBe(false);
+    expect(result.message_ar).toContain('لم يُعثر');
+    expect(result.message_ar).not.toContain('تعذّر الاتصال');
+    expect(String(spy.mock.calls[0]?.[0])).toContain('/api/v3/product/3017620422003');
+  });
+
+  it('reports a missing cosmetic product as "not found" instead of offline', async () => {
+    stubFetch(404, notFoundBody('4005808925124'));
+
+    const result = await importCosmeticsBarcode('4005808925124');
+
+    expect(result.ok).toBe(false);
+    expect(result.message_ar).toContain('لم يُعثر');
+    expect(result.message_ar).not.toContain('تعذّر الاتصال');
+  });
+
+  it('imports a food product found through API v3', async () => {
+    stubFetch(200, {
+      status: 'success',
+      product: {
+        product_name: 'Nutella',
+        brands: 'Ferrero',
+        ingredients_text: 'sugar, palm oil',
+        nutriments: { 'energy-kcal_100g': 539, 'sugars_100g': 57.5 },
+      },
+    });
+
+    const result = await importFoodBarcode('3017620422003');
+
+    expect(result.ok).toBe(true);
+    expect(result.name).toBe('Nutella');
+    expect(result.nutrition?.energy_kcal).toBe(539);
+    expect(result.nutrition?.sugars_total_g).toBe(57.5);
+  });
+
+  it('tells the user when the service is rate limited', async () => {
+    stubFetch(429, { status: 'failure' });
+
+    const result = await importCosmeticsBarcode('4005808925124');
+
+    expect(result.ok).toBe(false);
+    expect(result.message_ar).toContain('مزدحمة');
+    expect(result.message_ar).not.toContain('تعذّر الاتصال');
   });
 });
