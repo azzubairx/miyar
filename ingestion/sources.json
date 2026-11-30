@@ -362,6 +362,30 @@
       },
       "adapter": "open-beauty-facts-jsonl",
       "notes": "Product catalogue only. Ingredients are user-contributed and must be reviewed before evaluation."
+    },
+    {
+      "key": "curated-kb",
+      "name": "قاعدة المعرفة المنسّقة (مِعيار)",
+      "organization": "مِعيار",
+      "homepage": "https://azzubair.ly/miyar/",
+      "jurisdiction": "INTL",
+      "license": {
+        "name": "تجميع داخلي من وثائق رسمية؛ كل مرجع يحتفظ بترخيصه",
+        "url": "https://azzubair.ly/miyar/",
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": "Curated compilation; each cited document keeps its own licence",
+        "image_license": null
+      },
+      "retrieval": {
+        "method": "manual",
+        "api_endpoint": null,
+        "bulk_url": null
+      },
+      "adapter": "curated-kb",
+      "notes": "ليست سلطة علمية جديدة: تجميع بشري من مراجع رسمية مسجّلة، وكل سجل يحمل حالة تحقق ومرجعًا. تُستخدم لبذر قاعدة PostgreSQL ثم تصدير قواعد التقييم الموقّعة."
     }
   ]
 }

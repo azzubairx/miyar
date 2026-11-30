@@ -17,6 +17,10 @@ import { adapterKeys, getAdapter } from '../ingestion/adapters';
 import { mapOpenFactsProduct } from '../ingestion/adapters/lib/open-facts';
 import { mapUsdaBrandedRow } from '../ingestion/adapters/usda-fdc-branded';
 import { mapCosingRow } from '../ingestion/adapters/eu-cosing-csv';
+import { rowsFromCuratedBundle, type CuratedBundle } from '../ingestion/adapters/curated-kb';
+import referencesJson from '../src/database/references/references.json';
+import foodJson from '../src/database/food/additives.json';
+import cosmeticsJson from '../src/database/cosmetics/ingredients.json';
 import { ImportRefusedError, loadRegistry, runImport } from '../ingestion/pipeline';
 import { detectIdentifier } from '../server/api';
 
@@ -330,5 +334,57 @@ describe('search identifier detection', () => {
   it('does not treat an ordinary name as an identifier', () => {
     expect(detectIdentifier('titanium dioxide')).toBeNull();
     expect(detectIdentifier('ثاني أكسيد التيتانيوم')).toBeNull();
+  });
+});
+
+describe('curated knowledge base adapter', () => {
+  const bundle: CuratedBundle = {
+    schema_version: 1,
+    kb_version: '1.0.0',
+    generated_at: '2026-11-29T00:00:00.000Z',
+    references: referencesJson.references,
+    foodAdditives: foodJson.foodAdditives,
+    cosmeticIngredients: cosmeticsJson.cosmeticIngredients,
+  } as unknown as CuratedBundle;
+
+  it('maps every curated record, including nested evidence, to a valid row', () => {
+    const rows = rowsFromCuratedBundle(bundle);
+    expect(rows).toHaveLength(319);
+    expect(rows.filter((row) => row.entityType === 'reference')).toHaveLength(56);
+    expect(rows.filter((row) => row.entityType === 'food_additive')).toHaveLength(21);
+    expect(rows.filter((row) => row.entityType === 'cosmetic_ingredient')).toHaveLength(50);
+    expect(rows.filter((row) => row.entityType === 'toxicological_endpoint')).toHaveLength(21);
+
+    const invalid = rows
+      .map((row) => ({ row, validation: validateRow(row) }))
+      .filter((entry) => !entry.validation.valid);
+    expect(invalid).toEqual([]);
+  });
+
+  it('keeps the full original record for the rules export', () => {
+    const rows = rowsFromCuratedBundle(bundle);
+    const additive = rows.find(
+      (row) => row.entityType === 'food_additive' && row.sourceRecordId === 'FOOD-ADD-0001',
+    );
+    expect(additive?.payload.canonicalName).toBe('Tartrazine');
+    expect((additive?.payload.metadata as { e_number?: string }).e_number).toBe('E 102');
+    expect(additive?.payload.verificationState).toBe('manually_verified');
+  });
+
+  it('rejects a reference without an authority and an endpoint without a value type', () => {
+    expect(
+      validateRow({
+        entityType: 'reference',
+        sourceRecordId: 'REF-X',
+        payload: { referenceId: 'REF-X' },
+      }).valid,
+    ).toBe(false);
+    expect(
+      validateRow({
+        entityType: 'toxicological_endpoint',
+        sourceRecordId: 'EP-X',
+        payload: { endpointType: 'adi', sourceDocumentExternalId: 'DOC', substanceName: 'X', value: '7.5' },
+      }).valid,
+    ).toBe(false);
   });
 });

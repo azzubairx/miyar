@@ -40,7 +40,9 @@ export type EntityType =
   | 'food_additive'
   | 'cosmetic_ingredient'
   | 'regulatory_limit'
-  | 'scientific_assessment';
+  | 'scientific_assessment'
+  | 'reference'
+  | 'toxicological_endpoint';
 
 export interface ImportRow {
   entityType: EntityType;
@@ -108,10 +110,55 @@ export interface FoodAdditivePayload {
   eNumber?: string | null;
   insNumber?: string | null;
   canonicalName: string;
+  nameAr?: string | null;
   functionalClasses?: string[];
   cas?: string | null;
   ec?: string | null;
   synonyms?: string[];
+  /** Full curated record, preserved verbatim for the rules export. */
+  metadata?: Record<string, unknown>;
+  verificationState?: 'unverified' | 'machine_checked' | 'manually_verified' | 'disputed' | 'deprecated';
+}
+
+export interface ReferencePayload {
+  referenceId: string;
+  authority: string;
+  titleAr?: string | null;
+  titleEn?: string | null;
+  documentNumber?: string | null;
+  referenceType?: string | null;
+  url?: string | null;
+  publishedLabel?: string | null;
+  publishedAt?: string | null;
+  sourceUpdatedAt?: string | null;
+  accessedAt?: string | null;
+  noteAr?: string | null;
+  verificationState?: 'unverified' | 'machine_checked' | 'manually_verified' | 'disputed' | 'deprecated';
+  metadata?: Record<string, unknown>;
+}
+
+export interface ToxicologicalEndpointPayload {
+  substanceId?: string | null;
+  substanceName?: string | null;
+  cas?: string | null;
+  ec?: string | null;
+  endpointType: string;
+  value?: number | null;
+  unit?: string | null;
+  species?: string | null;
+  studyType?: string | null;
+  referencePoint?: string | null;
+  adi?: number | null;
+  tolerableIntake?: number | null;
+  genotoxicity?: string | null;
+  sourceDocumentExternalId: string;
+  sourceDocumentTitle?: string | null;
+  sourceDocumentUrl?: string | null;
+  sourceDocumentDate?: string | null;
+  jurisdiction?: string | null;
+  language?: string | null;
+  verificationState?: 'unverified' | 'machine_checked' | 'manually_verified' | 'disputed' | 'deprecated';
+  metadata?: Record<string, unknown>;
 }
 
 export interface ImportContext {

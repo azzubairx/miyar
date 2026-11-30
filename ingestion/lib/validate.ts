@@ -9,8 +9,26 @@ export interface RowValidation {
   payload: Record<string, unknown>;
 }
 
+const VERIFICATION_STATES = [
+  'unverified',
+  'machine_checked',
+  'manually_verified',
+  'disputed',
+  'deprecated',
+] as const;
+
 function issue(field: string, message: string): ValidationIssue {
   return { field, message };
+}
+
+/** The curated payload must stay a JSON object; it is exported verbatim. */
+function ensureMetadata(payload: Record<string, unknown>): void {
+  const value = payload.metadata;
+  if (value === undefined || value === null) {
+    payload.metadata = {};
+  } else if (typeof value !== 'object' || Array.isArray(value)) {
+    payload.metadata = {};
+  }
 }
 
 function text(payload: Record<string, unknown>, key: string): string {
@@ -76,6 +94,8 @@ export function validateRow(row: ImportRow): RowValidation {
       payload.inciName = inciName;
       if (!Array.isArray(payload.functions)) payload.functions = [];
       if (!Array.isArray(payload.synonyms)) payload.synonyms = [];
+      ensureMetadata(payload);
+      oneOf('verificationState', VERIFICATION_STATES);
       break;
     }
     case 'food_additive': {
@@ -84,6 +104,31 @@ export function validateRow(row: ImportRow): RowValidation {
       payload.canonicalName = canonicalName;
       if (!Array.isArray(payload.functionalClasses)) payload.functionalClasses = [];
       if (!Array.isArray(payload.synonyms)) payload.synonyms = [];
+      ensureMetadata(payload);
+      oneOf('verificationState', VERIFICATION_STATES);
+      break;
+    }
+    case 'reference': {
+      for (const field of ['referenceId', 'authority']) {
+        if (!text(payload, field)) issues.push(issue(field, `الحقل ${field} مطلوب.`));
+      }
+      ensureMetadata(payload);
+      oneOf('verificationState', VERIFICATION_STATES);
+      break;
+    }
+    case 'toxicological_endpoint': {
+      for (const field of ['endpointType', 'sourceDocumentExternalId']) {
+        if (!text(payload, field)) issues.push(issue(field, `الحقل ${field} مطلوب.`));
+      }
+      if (!text(payload, 'substanceId') && !text(payload, 'substanceName')) {
+        issues.push(issue('substance', 'يجب تحديد المادة (substanceId أو substanceName).'));
+      }
+      const value = payload.value;
+      if (value != null && (typeof value !== 'number' || value < 0)) {
+        issues.push(issue('value', 'قيمة النقطة يجب أن تكون رقمًا غير سالب أو فارغة.'));
+      }
+      ensureMetadata(payload);
+      oneOf('verificationState', VERIFICATION_STATES);
       break;
     }
     case 'regulatory_limit': {

@@ -1,5 +1,12 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { cosmeticIngredients, foodAdditives, meta, references, referenceMap } from '../src/database';
+import rulesJson from '../src/database/generated/rules.json';
+import manifest from '../src/database/generated/manifest.json';
+import evidenceJson from '../src/database/generated/evidence.json';
+import referencesSource from '../src/database/references/references.json';
+import foodSource from '../src/database/food/additives.json';
+import cosmeticsSource from '../src/database/cosmetics/ingredients.json';
 import type { KnowledgeEntry } from '../src/types';
 
 const allEntries: KnowledgeEntry[] = [...foodAdditives, ...cosmeticIngredients];
@@ -99,5 +106,52 @@ describe('priority entries are present and correctly classified', () => {
 
   it('includes the six FSA worked-example inputs in documented form', () => {
     expect(referenceMap.get('REF-FSA-NPM-2011')?.document_number).toBe('January 2011');
+  });
+});
+
+describe('generated rules artifact', () => {
+  it('matches the manifest checksum', () => {
+    const { checksum, ...payload } = rulesJson as Record<string, unknown> & { checksum: string };
+    const digest = `sha256:${createHash('sha256').update(JSON.stringify(payload)).digest('hex')}`;
+    expect(checksum).toBe(digest);
+    expect(manifest.checksum).toBe(checksum);
+  });
+
+  it('declares counts that match the exported arrays', () => {
+    const counts = manifest.counts;
+    expect(counts.references).toBe(references.length);
+    expect(counts.food_additives).toBe(foodAdditives.length);
+    expect(counts.cosmetic_ingredients).toBe(cosmeticIngredients.length);
+    expect(manifest.dataset_version).toBe(meta.version);
+  });
+
+  it('carries provenance on every exported rule and reference', () => {
+    const records = [...references, ...foodAdditives, ...cosmeticIngredients] as Array<{
+      id: string;
+      provenance?: { verificationState?: string; sourceVersionId?: string | null };
+    }>;
+    for (const record of records) {
+      expect(record.provenance, record.id).toBeDefined();
+      expect(record.provenance?.verificationState).toBe('manually_verified');
+    }
+  });
+
+  it('exports the evidence tables separately from the browser rules', () => {
+    expect(evidenceJson.regulatoryLimits).toHaveLength(manifest.counts.regulatory_limits);
+    expect(evidenceJson.scientificAssessments).toHaveLength(manifest.counts.scientific_assessments);
+    expect(evidenceJson.toxicologicalEndpoints).toHaveLength(
+      manifest.counts.toxicological_endpoints,
+    );
+  });
+
+  it('round-trips every curated record without losing a field', () => {
+    const strip = (records: unknown) =>
+      (records as Array<Record<string, unknown>>)
+        .map(({ provenance, ...rest }) => rest)
+        .sort((left, right) => String(left.id).localeCompare(String(right.id)));
+
+    expect(strip(rulesJson.references)).toEqual(strip(referencesSource.references));
+    expect(strip(rulesJson.foodAdditives)).toEqual(strip(foodSource.foodAdditives));
+    expect(strip(rulesJson.cosmeticIngredients)).toEqual(strip(cosmeticsSource.cosmeticIngredients));
   });
 });

@@ -2,18 +2,18 @@
 
 ## 1. النطاق
 
-هذه الوثيقة تصف **طبقة البيانات الموسعة** التي تعمل على خادم PostgreSQL مستقل عن تطبيق الويب الثابت. التطبيق المنشور على GitHub Pages يظل يحمل لقطة معرفة منسّقة ومُصدَّرة (`src/database/*.json`)؛ لا يُنسخ كامل الجدول إلى المتصفح.
+هذه الوثيقة تصف **طبقة البيانات الموسعة** التي تعمل على خادم PostgreSQL مستقل عن تطبيق الويب الثابت. التطبيق المنشور على GitHub Pages لا يتصل بالقاعدة وقت التشغيل؛ يقرأ لقطة قواعد **مولّدة من القاعدة** (`src/database/generated/rules.json`) تحمل إصدارًا وبصمة SHA-256 وحالة تحقق ومرجعًا لكل سجل.
 
 الهدف هو استيعاب مئات الآلاف من سجلات المنتجات والمواد، مع الحفاظ على المصدر والإصدار وإمكانية التتبع، لا الوصول إلى رقم كبير بأي ثمن.
 
 ```
-ملف مصدر محفوظ (data/raw)
-  → مستورد (adapter)
-  → تطبيع وتحقق
-  → staging_records
-  → فحص ترخيص ومراجعة
-  → جداول الإنتاج (مواد، منتجات، حدود، تقييمات)
-  → سجل تدقيقي + إصدار مصدر
+قاعدة المعرفة المنسّقة (src/database)
+  → حزمة JSON موحّدة (data/raw/curated-kb.json)
+  → مستورد curated-kb (نفس بوابة الترخيص وstaging)
+  → PostgreSQL (سجلات manually_verified)
+  → rules:export
+  → rules.json + evidence.json + manifest.json
+  → تطبيق الويب الثابت
 ```
 
 ## 2. المتطلبات
@@ -39,6 +39,7 @@ npm run db:migrate
 | الوحدة | الجداول | الغرض |
 |---|---|---|
 | الهوية والمصادر | `jurisdictions`, `source_registry`, `source_documents`, `source_versions`, `data_import_logs`, `staging_records` | من أين جاءت القيمة، وأي إصدار، وهل الترخيص يسمح بها. |
+| المراجع | `knowledge_references` | الوثائق التي تستشهد بها القواعد، منفصلة عن مصدر الاستيراد. |
 | المواد | `chemical_substances`, `substance_identifiers`, `substance_synonyms` | مادة كيميائية واحدة بمعرّف داخلي، مع CAS/EC/E/INS/INCI/PubChem/InChIKey وأسماء متعددة. |
 | الاستخدام الغذائي | `food_additives`, `food_products`, `nutrient_composition` | الإضافات والمنتجات الغذائية والتركيب الغذائي منفصلة عن المواد. |
 | الاستخدام التجميلي | `cosmetic_ingredients`, `cosmetic_products`, `product_label_records` | المكونات والمنتجات التجميلية ونص الملصق الخام. |
@@ -82,6 +83,7 @@ npm run db:migrate
 | `open-food-facts` | verified (ODbL + CC BY-SA) | `open-food-facts-jsonl` | منفّذ |
 | `open-beauty-facts` | verified (ODbL + CC BY-SA) | `open-beauty-facts-jsonl` | منفّذ |
 | `eu-cosing` | needs_review | `eu-cosing-csv` | منفّذ لكن الإنتاج محجوب حتى توثيق الترخيص |
+| `curated-kb` | verified (تجميع داخلي؛ كل مرجع بترخيصه) | `curated-kb` | منفّذ — يبذر قاعدة المعرفة المنسّقة فقط |
 | `efsa-openfoodtox`, `codex-gsfa`, `jecfa`, `fao-infoods`, `anses-ciqual`, `uk-cofid`, `pubchem`, `sccs`, `echa`, `fda-cosmetics` | needs_review | planned | غير قابلة للاستيراد |
 | `cir` | restricted | planned | مرفوض |
 
@@ -93,6 +95,7 @@ npm run db:migrate
 | `open-food-facts-jsonl` | `.jsonl` أو `.jsonl.gz` | `food_product` | لا يفسّر Nutri-Score/NOVA، ولا يرفع الصور، ويحفظ النص الخام للمراجعة. |
 | `open-beauty-facts-jsonl` | `.jsonl` أو `.jsonl.gz` | `cosmetic_product` | لا يستنتج تراكيز من ترتيب INCI. |
 | `eu-cosing-csv` | تصدير CSV بفاصلة أو فاصلة منقوطة | `cosmetic_ingredient` | لا يحوّل نص القيود إلى `regulatory_limits`؛ يحفظه في `metadata` للمراجعة. |
+| `curated-kb` | `curated-kb.json` المولّد من `src/database` | `reference`, `food_additive`, `cosmetic_ingredient`, `regulatory_limit`, `scientific_assessment`, `toxicological_endpoint` | لا يخترع حقولًا غائبة؛ يحفظ السجل الكامل في `metadata` ويصدّر منه لاحقًا. |
 
 ## 7. تشغيل الاستيراد
 
@@ -157,6 +160,42 @@ npm run ingest -- ingest \
 | فحوص الجودة | عروض `v_*` وتقرير `npm run quality`. |
 | المرحلة (staging) | `staging_records` مع حالة وأسباب رفض. |
 | الاستيراد المضبوط | `promoteStaging` على دفعات، مع تدقيق لكل تغيير. |
+
+### 7.4 بذر قاعدة المعرفة وتصدير قواعد التقييم (البند 21.8)
+
+المحركات لم تعد تقرأ ملفات JSON المنسّقة مباشرة. المسار الكامل:
+
+```bash
+export DATABASE_URL="postgres://miyar:secret@localhost:5432/miyar"
+
+# بذر + تصدير بأمر واحد
+npm run rules:refresh
+
+# أو خطوة بخطوة
+npm run kb:bundle     # يجمع src/database/*.json في data/raw/curated-kb.json
+npm run kb:seed       # يطبّق المخطط ثم يستورد الحزمة عبر بوابة الترخيص وstaging
+npm run rules:export  # يقرأ السجلات الموثقة ويكتب اللقطة الموقّعة
+```
+
+ماذا يحدث في كل خطوة:
+
+| الخطوة | التفصيل |
+|---|---|
+| `kb:bundle` | يقرأ المراجع والإضافات والمكونات المنسّقة، ويكتب حزمة واحدة مع `kb_version`. |
+| `kb:seed` | يطبّق `db/schema.sql` و`db/views.sql`، ثم يستورد الحزمة كمصدر `curated-kb`. كل سجل يحمل `source_record_id` وبصمة، و`verified` في الملف يُترجم إلى `manually_verified` في القاعدة فقط بعد مراجعة بشرية. |
+| `rules:export` | يقرأ **فقط** `verification_state = 'manually_verified'` مع `metadata <> '{}'`، ويتحقق من أن الأعداد تطابق `src/database/meta.json`، ويوقف التصدير عند أي اختلاف. |
+
+الملفات الناتجة في `src/database/generated/`:
+
+| الملف | المحتوى | يُشحن للمتصفح؟ |
+|---|---|---|
+| `rules.json` | `meta`, `references`, `foodAdditives`, `cosmeticIngredients` مع `checksum` و`provenance` لكل سجل | نعم |
+| `evidence.json` | `regulatoryLimits`, `scientificAssessments`, `toxicologicalEndpoints` | لا |
+| `manifest.json` | الإصدار، بصمتا الملفين، العدّادات، ومرشح التحقق | لا (مرجع تدقيقي) |
+
+- البصمة `sha256:` تُحسب فوق الحمولة كاملة قبل إضافة حقل `checksum`، ويعيد `npm run validate` حسابها ويفشل عند أي انحراف.
+- التطبيق يتحقق عند التحميل من تطابق أعداد المراجع والإضافات والمكونات مع `meta`، ويرفض العمل على لقطة غير متسقة بدل عرض أرقام مضللة.
+- اللقطة تُحفظ في Git لأن GitHub Pages ثابت ولا يملك قاعدة بيانات؛ تجديدها مسؤولية مشرف بعد البذر، وليست خطوة بناء تلقائية.
 
 ## 8. واجهة البحث (للقراءة فقط)
 
@@ -223,6 +262,7 @@ pg_restore --dbname="$DATABASE_URL" --clean --if-exists backups/miyar-20261129T0
 ## 11. الإصدار وإعادة الإنتاج
 
 - إصدار مجموعة البيانات = `source_versions.version_label` + بصمة الملف.
+- إصدار قواعد التقييم = `dataset_version` + `checksum` في `rules.json` و`manifest.json`؛ أي تغيير في سجل موثّق يغيّر البصمة.
 - إصدار المنهجية يُسجَّل في وثائق المنهجية، وليس في صفوف البيانات.
 - يمكن إعادة إنتاج أي استيراد من الملف الأصلي + المستورد + إصدار المخطط.
 - لا يُعاد استخدام بيانات مصدر تغيّر ترخيصه: تُخفَّض حالته في السجل، وتُمنع الترقية التالية.
@@ -232,6 +272,9 @@ pg_restore --dbname="$DATABASE_URL" --clean --if-exists backups/miyar-20261129T0
 - نُفِّذت المخططات والاستيراد التجريبي على PostgreSQL 16 داخل حاوية Podman؛ لا خادم إنتاج دائم أو مراقبة بعد.
 - لا توجد ملفات مصدر حقيقية محفوظة في Git؛ اختبار المستوردات يستخدم صفوفًا اصطناعية.
 - المستوردات المنفّذة تغطي أربعة مصادر فقط (USDA Branded وOpen Food Facts وOpen Beauty Facts وCosIng). المصادر الإلزامية الأخرى في المواصفة (EFSA OpenFoodTox، Codex GSFA، JECFA، INFOODS، Ciqual، CoFID، PubChem، SCCS، CIR، ECHA، FDA) ما زالت `planned` ولم تُستورد.
-- **البند 21.8 غير مكتمل:** محركات التقييم في تطبيق الويب ما زالت تقرأ لقطة JSON منسّقة داخل `src/database/`، وليس جداول قاعدة البيانات الموثقة. ربط المحركات بالقاعدة أو توليد لقطة قواعد موقّعة منها مهمة لاحقة.
+- **البند 21.8 منفّذ:** محركات التقييم تقرأ `src/database/generated/rules.json` المولّد من PostgreSQL، وليس ملفات JSON المنسّقة مباشرة. التصدير يقتصر على `manually_verified`، ويحمل كل سجل `provenance`، واللقطة موقّعة ببصمة SHA-256 ويتحقق `npm run validate` منها.
+- اللقطة المولّدة تُحفظ في Git؛ إذا تغيّرت القاعدة دون تشغيل `npm run rules:export` تبقى اللقطة قديمة، ولا توجد بعد مهمة CI تكتشف ذلك (CI لا يملك قاعدة بيانات).
+- `evidence.json` يُصدَّر للتدقيق والخادم، لكن التطبيق الثابت لا يشحنه ولا يعرض الحدود أو التقييمات من جداول القاعدة بعد؛ واجهة المعرفة ما زالت تقرأ الحقول المتداخلة داخل سجلات `rules.json`.
+- حالات التحقق في القاعدة أدق من ملف المصدر: `verified` في `src/database` يُخزَّن `manually_verified`، ولا يوجد مسار آلي يرقّي سجلًا من `unverified`.
 - لا توجد مصادقة أو واجهة كتابة؛ الخادم للقراءة فقط.
 - لا توجد مهام مجدولة أو مراقبة إنتاج بعد.

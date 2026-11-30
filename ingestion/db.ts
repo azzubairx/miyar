@@ -127,6 +127,42 @@ function json(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
 
+const VERIFICATION_STATES = [
+  'unverified',
+  'machine_checked',
+  'manually_verified',
+  'disputed',
+  'deprecated',
+] as const;
+
+type VerificationState = (typeof VERIFICATION_STATES)[number];
+
+/**
+ * Maps a payload state onto the database enum. The curated knowledge base says
+ * `verified`; the schema's stricter name for that is `manually_verified`, so a
+ * record can never claim more than a human review.
+ */
+function verificationState(value: unknown): VerificationState {
+  const state = text(value);
+  if (state === 'verified') return 'manually_verified';
+  return VERIFICATION_STATES.includes(state as VerificationState)
+    ? (state as VerificationState)
+    : 'unverified';
+}
+
+
+function metadataJson(value: unknown): string {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '{}';
+  return JSON.stringify(value);
+}
+
+function dateOnly(value: unknown): string | null {
+  const raw = text(value);
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}$/.test(raw)) return `${raw}-01`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+}
+
 async function writeAudit(
   client: Queryable,
   entityType: string,
@@ -792,16 +828,22 @@ async function promoteCosmeticIngredient(
   const normalized = normalizeName(inciName);
   const functions = stringList(payload.functions);
   const description = text(payload.description);
+  const state = verificationState(payload.verificationState);
+  const metadata = metadataJson(payload.metadata);
+  const lastReviewed = dateOnly(payload.lastReviewedAt);
 
   const existing = await client.query<{
     id: string;
     normalized_name: string | null;
     inci_name: string;
     description: string | null;
+    verification_state: string;
+    metadata_same: boolean;
   }>(
-    `SELECT id, normalized_name, inci_name, description
+    `SELECT id, normalized_name, inci_name, description, verification_state,
+            (metadata = $2::jsonb) AS metadata_same
      FROM cosmetic_ingredients WHERE substance_id = $1`,
-    [substance.id],
+    [substance.id, metadata],
   );
 
   if (existing.rows[0]) {
@@ -809,6 +851,8 @@ async function promoteCosmeticIngredient(
       existing.rows[0].normalized_name === normalized &&
       existing.rows[0].inci_name === inciName &&
       existing.rows[0].description === description &&
+      existing.rows[0].verification_state === state &&
+      existing.rows[0].metadata_same &&
       (await sameArray(client, 'cosmetic_ingredients', existing.rows[0].id, 'functions', functions))
     ) {
       return 'unchanged';
@@ -816,7 +860,8 @@ async function promoteCosmeticIngredient(
     await client.query(
       `UPDATE cosmetic_ingredients SET
          inci_name = $2, functions = $3, description = $4, normalized_name = $5,
-         source_version_id = $6, retrieved_at = $7, updated_at = now()
+         verification_state = $6, metadata = $7::jsonb, last_reviewed_at = $8,
+         source_version_id = $9, retrieved_at = $10, updated_at = now()
        WHERE id = $1`,
       [
         existing.rows[0].id,
@@ -824,6 +869,9 @@ async function promoteCosmeticIngredient(
         functions,
         description,
         normalized,
+        state,
+        metadata,
+        lastReviewed,
         context.sourceVersionId,
         context.retrievedAt,
       ],
@@ -843,8 +891,9 @@ async function promoteCosmeticIngredient(
   const inserted = await client.query<{ id: string }>(
     `INSERT INTO cosmetic_ingredients (
        substance_id, inci_name, functions, description, normalized_name,
-       verification_state, source_id, source_version_id, source_record_id, retrieved_at
-     ) VALUES ($1, $2, $3, $4, $5, 'unverified', $6, $7, $8, $9)
+       verification_state, metadata, last_reviewed_at,
+       source_id, source_version_id, source_record_id, retrieved_at
+     ) VALUES ($1, $2, $3, $4, $5, $6::verification_state, $7::jsonb, $8, $9, $10, $11, $12)
      RETURNING id`,
     [
       substance.id,
@@ -852,6 +901,9 @@ async function promoteCosmeticIngredient(
       functions,
       description,
       normalized,
+      state,
+      metadata,
+      lastReviewed,
       context.sourceId,
       context.sourceVersionId,
       row.sourceRecordId,
@@ -933,15 +985,21 @@ async function promoteFoodAdditive(
   await addSynonyms(client, substance.id, stringList(payload.synonyms), 'common');
 
   const normalized = normalizeName(canonicalName);
+  const state = verificationState(payload.verificationState);
+  const metadata = metadataJson(payload.metadata);
+  const lastReviewed = dateOnly(payload.lastReviewedAt);
   const existing = await client.query<{
     id: string;
     normalized_name: string | null;
     e_number: string | null;
     ins_number: string | null;
+    verification_state: string;
+    metadata_same: boolean;
   }>(
-    `SELECT id, normalized_name, e_number, ins_number
+    `SELECT id, normalized_name, e_number, ins_number, verification_state,
+            (metadata = $2::jsonb) AS metadata_same
      FROM food_additives WHERE substance_id = $1`,
-    [substance.id],
+    [substance.id, metadata],
   );
   const functionalClasses = stringList(payload.functionalClasses);
 
@@ -950,6 +1008,8 @@ async function promoteFoodAdditive(
       existing.rows[0].normalized_name === normalized &&
       existing.rows[0].e_number === eNumber &&
       existing.rows[0].ins_number === insNumber &&
+      existing.rows[0].verification_state === state &&
+      existing.rows[0].metadata_same &&
       (await sameArray(client, 'food_additives', existing.rows[0].id, 'functional_classes', functionalClasses))
     ) {
       return 'unchanged';
@@ -957,7 +1017,8 @@ async function promoteFoodAdditive(
     await client.query(
       `UPDATE food_additives SET
          e_number = $2, ins_number = $3, functional_classes = $4,
-         normalized_name = $5, source_version_id = $6, retrieved_at = $7, updated_at = now()
+         normalized_name = $5, verification_state = $6, metadata = $7::jsonb,
+         last_reviewed_at = $8, source_version_id = $9, retrieved_at = $10, updated_at = now()
        WHERE id = $1`,
       [
         existing.rows[0].id,
@@ -965,6 +1026,9 @@ async function promoteFoodAdditive(
         insNumber,
         functionalClasses,
         normalized,
+        state,
+        metadata,
+        lastReviewed,
         context.sourceVersionId,
         context.retrievedAt,
       ],
@@ -984,8 +1048,9 @@ async function promoteFoodAdditive(
   const inserted = await client.query<{ id: string }>(
     `INSERT INTO food_additives (
        substance_id, e_number, ins_number, functional_classes, normalized_name,
-       verification_state, source_id, source_version_id, source_record_id, retrieved_at
-     ) VALUES ($1, $2, $3, $4, $5, 'unverified', $6, $7, $8, $9)
+       verification_state, metadata, last_reviewed_at,
+       source_id, source_version_id, source_record_id, retrieved_at
+     ) VALUES ($1, $2, $3, $4, $5, $6::verification_state, $7::jsonb, $8, $9, $10, $11, $12)
      RETURNING id`,
     [
       substance.id,
@@ -993,6 +1058,9 @@ async function promoteFoodAdditive(
       insNumber,
       functionalClasses,
       normalized,
+      state,
+      metadata,
+      lastReviewed,
       context.sourceId,
       context.sourceVersionId,
       row.sourceRecordId,
@@ -1040,7 +1108,7 @@ async function ensureSourceDocument(
       text(payload.sourceDocumentUrl),
       text(payload.jurisdiction),
       text(payload.language),
-      text(payload.sourceDocumentDate),
+      dateOnly(payload.sourceDocumentDate),
       checksum,
       context.sourceKey,
     ],
@@ -1088,9 +1156,13 @@ async function promoteRegulatoryLimit(
        $6, $7::limit_kind, $8::legal_status, $9, $10,
        $11, $12, $13, $14,
        $15, $16, $17,
-       'unverified', $18, $19
+       $18::verification_state, $19, $20
      )
-     ON CONFLICT (record_hash) DO NOTHING
+     ON CONFLICT (record_hash) DO UPDATE SET
+       verification_state = EXCLUDED.verification_state,
+       source_version_id = EXCLUDED.source_version_id,
+       retrieved_at = EXCLUDED.retrieved_at
+     WHERE regulatory_limits.verification_state <> EXCLUDED.verification_state
      RETURNING id`,
     [
       substanceId,
@@ -1105,11 +1177,12 @@ async function promoteRegulatoryLimit(
       text(payload.unit),
       text(payload.conditionsAr),
       text(payload.conditionsEn),
-      text(payload.effectiveFrom),
-      text(payload.effectiveTo),
+      dateOnly(payload.effectiveFrom),
+      dateOnly(payload.effectiveTo),
       sourceDocumentId,
       context.sourceVersionId,
       row.sourceRecordId,
+      verificationState(payload.verificationState),
       context.retrievedAt,
       row.recordHash,
     ],
@@ -1132,7 +1205,7 @@ async function promoteScientificAssessment(
   client: PoolClient,
   row: StagedRow,
   context: PromoteContext,
-): Promise<'inserted' | 'unchanged'> {
+): Promise<'inserted' | 'updated' | 'unchanged'> {
   const payload = row.payload;
   const substanceId = await resolvePayloadSubstance(client, payload, context);
   const sourceDocumentId = await ensureSourceDocument(
@@ -1142,13 +1215,33 @@ async function promoteScientificAssessment(
     'scientific_opinion',
   );
 
-  const existing = await client.query<{ id: string }>(
-    `SELECT id FROM scientific_assessments
+  const state = verificationState(payload.verificationState);
+  const existing = await client.query<{ id: string; verification_state: string }>(
+    `SELECT id, verification_state FROM scientific_assessments
      WHERE source_document_id = $1 AND body = $2
        AND coalesce(assessment_id, '') = coalesce($3, '')`,
     [sourceDocumentId, text(payload.body), text(payload.assessmentId)],
   );
-  if (existing.rows[0]) return 'unchanged';
+  if (existing.rows[0]) {
+    if (existing.rows[0].verification_state === state) return 'unchanged';
+    await client.query(
+      `UPDATE scientific_assessments
+       SET verification_state = $2::verification_state, metadata = $3::jsonb,
+           retrieved_at = $4
+       WHERE id = $1`,
+      [existing.rows[0].id, state, json(payload.metadata ?? {}), context.retrievedAt],
+    );
+    await writeAudit(
+      client,
+      'scientific_assessments',
+      existing.rows[0].id,
+      'update',
+      { verificationState: existing.rows[0].verification_state },
+      { verificationState: state },
+      `ترقية حالة التحقق من ${context.sourceKey}`,
+    );
+    return 'updated';
+  }
 
   const inserted = await client.query<{ id: string }>(
     `INSERT INTO scientific_assessments (
@@ -1160,9 +1253,9 @@ async function promoteScientificAssessment(
        $1, $2, $3, $4, $5, $6,
        $7, $8, $9, $10, $11,
        $12, $13, $14,
-       $15, 'unverified', $16, $17::jsonb, $18
+       $15, $16::verification_state, $17, $18::jsonb, $19
      )
-     ON CONFLICT (record_hash) DO NOTHING
+     ON CONFLICT DO NOTHING
      RETURNING id`,
     [
       substanceId,
@@ -1173,13 +1266,14 @@ async function promoteScientificAssessment(
       text(payload.conclusionAr),
       text(payload.population),
       text(payload.exposureRoute),
-      text(payload.opinionDate),
-      text(payload.publishedAt),
+      dateOnly(payload.opinionDate),
+      dateOnly(payload.publishedAt),
       text(payload.url),
       text(payload.jurisdiction),
       sourceDocumentId,
       context.sourceVersionId,
       row.sourceRecordId,
+      state,
       context.retrievedAt,
       json(payload.metadata ?? {}),
       row.recordHash,
@@ -1193,6 +1287,233 @@ async function promoteScientificAssessment(
     'insert',
     null,
     { body: text(payload.body), title: text(payload.title) },
+    `استيراد من ${context.sourceKey}`,
+  );
+  return 'inserted';
+}
+
+async function promoteReference(
+  client: PoolClient,
+  row: StagedRow,
+  context: PromoteContext,
+): Promise<'inserted' | 'updated' | 'unchanged'> {
+  const payload = row.payload;
+  const referenceId = text(payload.referenceId);
+  if (!referenceId) throw new Error('referenceId مطلوب.');
+  const authority = text(payload.authority);
+  if (!authority) throw new Error('authority مطلوب.');
+
+  const state = verificationState(payload.verificationState);
+  const metadata = metadataJson(payload.metadata);
+  const fields = {
+    authority,
+    titleAr: text(payload.titleAr),
+    titleEn: text(payload.titleEn),
+    documentNumber: text(payload.documentNumber),
+    referenceType: text(payload.referenceType),
+    url: text(payload.url),
+    publishedLabel: text(payload.publishedLabel),
+    publishedAt: dateOnly(payload.publishedAt),
+    sourceUpdatedAt: dateOnly(payload.sourceUpdatedAt),
+    accessedAt: dateOnly(payload.accessedAt),
+    noteAr: text(payload.noteAr),
+  };
+
+  const existing = await client.query<{
+    id: string;
+    authority: string;
+    title_ar: string | null;
+    title_en: string | null;
+    url: string | null;
+    verification_state: string;
+    metadata_same: boolean;
+  }>(
+    `SELECT id, authority, title_ar, title_en, url, verification_state,
+            (metadata = $2::jsonb) AS metadata_same
+     FROM knowledge_references WHERE reference_id = $1`,
+    [referenceId, metadata],
+  );
+
+  if (existing.rows[0]) {
+    const current = existing.rows[0];
+    if (
+      current.authority === fields.authority &&
+      current.title_ar === fields.titleAr &&
+      current.title_en === fields.titleEn &&
+      current.url === fields.url &&
+      current.verification_state === state &&
+      current.metadata_same
+    ) {
+      return 'unchanged';
+    }
+    await client.query(
+      `UPDATE knowledge_references SET
+         authority = $2, title_ar = $3, title_en = $4, document_number = $5,
+         reference_type = $6, url = $7, published_label = $8, published_at = $9,
+         source_updated_at = $10, accessed_at = $11, note_ar = $12,
+         verification_state = $13::verification_state, metadata = $14::jsonb,
+         source_version_id = $15, retrieved_at = $16, updated_at = now()
+       WHERE id = $1`,
+      [
+        current.id,
+        fields.authority,
+        fields.titleAr,
+        fields.titleEn,
+        fields.documentNumber,
+        fields.referenceType,
+        fields.url,
+        fields.publishedLabel,
+        fields.publishedAt,
+        fields.sourceUpdatedAt,
+        fields.accessedAt,
+        fields.noteAr,
+        state,
+        metadata,
+        context.sourceVersionId,
+        context.retrievedAt,
+      ],
+    );
+    await writeAudit(
+      client,
+      'knowledge_references',
+      current.id,
+      'update',
+      { authority: current.authority, titleAr: current.title_ar },
+      { authority: fields.authority, titleAr: fields.titleAr },
+      `تحديث من ${context.sourceKey}`,
+    );
+    return 'updated';
+  }
+
+  const inserted = await client.query<{ id: string }>(
+    `INSERT INTO knowledge_references (
+       reference_id, authority, title_ar, title_en, document_number,
+       reference_type, url, published_label, published_at, source_updated_at,
+       accessed_at, note_ar, verification_state, metadata,
+       source_id, source_version_id, source_record_id, retrieved_at
+     ) VALUES (
+       $1, $2, $3, $4, $5,
+       $6, $7, $8, $9, $10,
+       $11, $12, $13::verification_state, $14::jsonb,
+       $15, $16, $17, $18
+     )
+     RETURNING id`,
+    [
+      referenceId,
+      fields.authority,
+      fields.titleAr,
+      fields.titleEn,
+      fields.documentNumber,
+      fields.referenceType,
+      fields.url,
+      fields.publishedLabel,
+      fields.publishedAt,
+      fields.sourceUpdatedAt,
+      fields.accessedAt,
+      fields.noteAr,
+      state,
+      metadata,
+      context.sourceId,
+      context.sourceVersionId,
+      row.sourceRecordId,
+      context.retrievedAt,
+    ],
+  );
+  await writeAudit(
+    client,
+    'knowledge_references',
+    inserted.rows[0].id,
+    'insert',
+    null,
+    { referenceId, authority: fields.authority },
+    `استيراد من ${context.sourceKey}`,
+  );
+  return 'inserted';
+}
+
+async function promoteToxicologicalEndpoint(
+  client: PoolClient,
+  row: StagedRow,
+  context: PromoteContext,
+): Promise<'inserted' | 'updated' | 'unchanged'> {
+  const payload = row.payload;
+  const endpointType = text(payload.endpointType);
+  if (!endpointType) throw new Error('endpointType مطلوب.');
+
+  const substanceId = await resolvePayloadSubstance(client, payload, context);
+  const sourceDocumentId = await ensureSourceDocument(client, payload, context, 'evaluation');
+  const value = numeric(payload.value);
+  const unit = text(payload.unit);
+
+  const state = verificationState(payload.verificationState);
+  const existing = await client.query<{ id: string; verification_state: string }>(
+    `SELECT id, verification_state FROM toxicological_endpoints
+     WHERE source_document_id = $1 AND endpoint_type = $2
+       AND coalesce(value::text, '') = coalesce($3, '')
+       AND coalesce(unit, '') = coalesce($4, '')
+     LIMIT 1`,
+    [sourceDocumentId, endpointType, value?.toString() ?? null, unit],
+  );
+  if (existing.rows[0]) {
+    if (existing.rows[0].verification_state === state) return 'unchanged';
+    await client.query(
+      `UPDATE toxicological_endpoints
+       SET verification_state = $2::verification_state, metadata = $3::jsonb,
+           retrieved_at = $4
+       WHERE id = $1`,
+      [existing.rows[0].id, state, metadataJson(payload.metadata), context.retrievedAt],
+    );
+    await writeAudit(
+      client,
+      'toxicological_endpoints',
+      existing.rows[0].id,
+      'update',
+      { verificationState: existing.rows[0].verification_state },
+      { verificationState: state },
+      `ترقية حالة التحقق من ${context.sourceKey}`,
+    );
+    return 'updated';
+  }
+
+  const inserted = await client.query<{ id: string }>(
+    `INSERT INTO toxicological_endpoints (
+       substance_id, endpoint_type, value, unit, species, study_type,
+       reference_point, adi, tolerable_intake, genotoxicity,
+       source_document_id, source_version_id, source_record_id,
+       verification_state, retrieved_at, metadata
+     ) VALUES (
+       $1, $2, $3, $4, $5, $6,
+       $7, $8, $9, $10,
+       $11, $12, $13,
+       $14::verification_state, $15, $16::jsonb
+     )
+     RETURNING id`,
+    [
+      substanceId,
+      endpointType,
+      value,
+      unit,
+      text(payload.species),
+      text(payload.studyType),
+      text(payload.referencePoint),
+      endpointType === 'adi' ? value : numeric(payload.adi),
+      numeric(payload.tolerableIntake),
+      text(payload.genotoxicity),
+      sourceDocumentId,
+      context.sourceVersionId,
+      row.sourceRecordId,
+      state,
+      context.retrievedAt,
+      metadataJson(payload.metadata),
+    ],
+  );
+  await writeAudit(
+    client,
+    'toxicological_endpoints',
+    inserted.rows[0].id,
+    'insert',
+    null,
+    { endpointType, value, unit },
     `استيراد من ${context.sourceKey}`,
   );
   return 'inserted';
@@ -1258,6 +1579,12 @@ export async function promoteStaging(
               break;
             case 'scientific_assessment':
               action = await promoteScientificAssessment(client, row, context);
+              break;
+            case 'reference':
+              action = await promoteReference(client, row, context);
+              break;
+            case 'toxicological_endpoint':
+              action = await promoteToxicologicalEndpoint(client, row, context);
               break;
             default:
               throw new Error(`نوع كيان غير مدعوم: ${staged.entity_type}`);

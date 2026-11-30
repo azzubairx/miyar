@@ -1,6 +1,6 @@
 {
   "name": "miyar",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "",
   "main": "index.js",
   "directories": {
@@ -18,6 +18,10 @@
     "test:watch": "vitest",
     "validate": "tsx scripts/validate-data.ts",
     "db:migrate": "tsx ingestion/migrate.ts",
+    "kb:bundle": "tsx scripts/bundle-kb.ts",
+    "kb:seed": "tsx scripts/seed-kb.ts",
+    "rules:export": "tsx scripts/export-rules.ts",
+    "rules:refresh": "npm run kb:seed && npm run rules:export",
     "ingest": "tsx ingestion/cli.ts",
     "quality": "tsx ingestion/quality-report.ts",
     "api": "tsx server/api.ts",

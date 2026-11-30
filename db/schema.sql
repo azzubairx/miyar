@@ -158,6 +158,36 @@ CREATE TABLE IF NOT EXISTS source_versions (
 
 CREATE INDEX IF NOT EXISTS idx_source_versions_source ON source_versions (source_id);
 
+-- Bibliographic records cited by the evaluation engines. Kept separate from
+-- source_registry: a source is where data came from, a reference is the
+-- document a rule points at.
+CREATE TABLE IF NOT EXISTS knowledge_references (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference_id      text NOT NULL UNIQUE,        -- REF-EU-1333-2008
+  authority         text NOT NULL,
+  title_ar          text,
+  title_en          text,
+  document_number   text,
+  reference_type    text,
+  url               text,
+  published_label   text,                        -- original "2011-01"
+  published_at      date,
+  source_updated_at date,
+  accessed_at       date,
+  note_ar           text,
+  verification_state verification_state NOT NULL DEFAULT 'unverified',
+  source_id         uuid REFERENCES source_registry(id),
+  source_version_id uuid REFERENCES source_versions(id),
+  source_record_id  text,
+  retrieved_at      timestamptz,
+  metadata          jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_references_authority
+  ON knowledge_references (authority);
+
 CREATE TABLE IF NOT EXISTS data_import_logs (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   source_id         uuid NOT NULL REFERENCES source_registry(id) ON DELETE RESTRICT,
@@ -293,6 +323,12 @@ CREATE TABLE IF NOT EXISTS food_additives (
   updated_at        timestamptz NOT NULL DEFAULT now()
 );
 
+-- The full curated record is kept as the authoritative payload, while the
+-- columns above stay queryable. Exporting rules reads this column after the
+-- verification filter, so the static app never reads unverified rows.
+ALTER TABLE food_additives
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
+
 CREATE INDEX IF NOT EXISTS idx_food_additives_e ON food_additives (e_number);
 CREATE INDEX IF NOT EXISTS idx_food_additives_ins ON food_additives (ins_number);
 CREATE INDEX IF NOT EXISTS idx_food_additives_normalized ON food_additives (normalized_name);
@@ -316,6 +352,9 @@ CREATE TABLE IF NOT EXISTS cosmetic_ingredients (
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE cosmetic_ingredients
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_cosmetic_inci_trgm ON cosmetic_ingredients USING gin (inci_name gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS idx_cosmetic_normalized ON cosmetic_ingredients (normalized_name);
@@ -520,6 +559,9 @@ CREATE TABLE IF NOT EXISTS toxicological_endpoints (
   retrieved_at      timestamptz NOT NULL DEFAULT now(),
   last_reviewed_at  date
 );
+
+ALTER TABLE toxicological_endpoints
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_endpoint_source
   ON toxicological_endpoints (

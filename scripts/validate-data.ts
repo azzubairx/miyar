@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -130,6 +131,41 @@ for (const ingredient of cosmetics) {
   if (typeof ingredient.inci_name !== 'string' || ingredient.inci_name.trim() === '') {
     fail(`${context}: inci_name مفقود`);
   }
+}
+
+// The app imports the generated rules, not the curated JSON directly. Validate
+// that the committed artifact is the one described by its manifest.
+const generated = readJson('src/database/generated/rules.json') as Record<string, unknown> & {
+  checksum?: string;
+  references?: unknown[];
+  foodAdditives?: unknown[];
+  cosmeticIngredients?: unknown[];
+};
+const manifest = readJson('src/database/generated/manifest.json') as {
+  checksum?: string;
+  counts?: Record<string, number>;
+};
+const { checksum, ...generatedPayload } = generated;
+const expectedChecksum = `sha256:${createHash('sha256')
+  .update(JSON.stringify(generatedPayload))
+  .digest('hex')}`;
+if (checksum !== expectedChecksum) {
+  fail('rules.json: البصمة لا تطابق محتوى الملف؛ أعد تشغيل rules:export');
+}
+if (manifest.checksum !== checksum) {
+  fail('manifest.json: البصمة لا تطابق rules.json');
+}
+if (generated.references?.length !== references.length) {
+  fail('rules.json: عدد المراجع لا يطابق قاعدة المعرفة المنسّقة');
+}
+if (generated.foodAdditives?.length !== food.length) {
+  fail('rules.json: عدد الإضافات لا يطابق قاعدة المعرفة المنسّقة');
+}
+if (generated.cosmeticIngredients?.length !== cosmetics.length) {
+  fail('rules.json: عدد المكونات لا يطابق قاعدة المعرفة المنسّقة');
+}
+if (manifest.counts?.references !== references.length) {
+  fail('manifest.json: عدد المراجع غير متسق');
 }
 
 if (meta.version !== '1.0.0') warnings.push(`نسخة قاعدة المعرفة ${meta.version}`);
