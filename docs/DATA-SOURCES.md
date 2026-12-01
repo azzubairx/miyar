@@ -137,23 +137,26 @@ OCR والباركود ليسا مصدر بيانات علمية، بل وسيل
 
 الملف `ingestion/sources.json` هو السجل الرسمي لحالة كل مصدر. لا يُستورد مصدر لم تُوثَّق حالة ترخيصه. الحالة ليست حكمًا على جودة البيانات، بل على حق إعادة الاستخدام.
 
-| المفتاح | الجهة | الترخيص | الحالة | الاستيراد |
+| المفتاح | الجهة | الترخيص | الحالة | الاستيراد الفعلي |
 |---|---|---|---|---|
-| `usda-fdc` | USDA FoodData Central | عمل حكومي أمريكي (ملك عام) | `verified` | الإنتاج (Branded CSV) |
-| `open-food-facts` | Open Food Facts | ODbL 1.0 + CC BY-SA 4.0 | `verified` | الإنتاج |
-| `open-beauty-facts` | Open Beauty Facts | ODbL 1.0 + CC BY-SA 4.0 | `verified` | الإنتاج |
-| `eu-cosing` | European Commission CosIng | قرار إعادة الاستخدام 2011/833/EU (قيد التحقق) | `needs_review` | staging فقط |
-| `efsa-openfoodtox` | EFSA | شروط إعادة استخدام (قيد التحقق) | `needs_review` | غير منفّذ |
-| `codex-gsfa` | FAO/WHO | شروط Codex (قيد التحقق) | `needs_review` | غير منفّذ |
-| `jecfa` | WHO/FAO | شروط منشورات WHO (قيد التحقق) | `needs_review` | غير منفّذ |
-| `fao-infoods` | FAO | تراخيص لكل مجموعة (قيد التحقق) | `needs_review` | غير منفّذ |
-| `anses-ciqual` | ANSES | شروط ANSES (قيد التحقق) | `needs_review` | غير منفّذ |
-| `uk-cofid` | OHID (UK) | Open Government Licence v3 (قيد التحقق) | `needs_review` | غير منفّذ |
-| `pubchem` | NLM | شروط PubChem؛ بعض التعليقات بترخيص منفصل | `needs_review` | غير منفّذ |
-| `sccs` | SCCS (EU) | قرار 2011/833/EU (قيد التحقق) | `needs_review` | غير منفّذ |
-| `echa` | ECHA | شروط ECHA (قيد التحقق) | `needs_review` | غير منفّذ |
-| `fda-cosmetics` | FDA | عمل حكومي أمريكي مع استثناءات | `needs_review` | غير منفّذ |
-| `cir` | Cosmetic Ingredient Review | تقارير محمية بحقوق النشر | `restricted` | مرفوض |
+| `usda-fdc` | USDA FoodData Central | عمل حكومي أمريكي (ملك عام) | `verified` | الإنتاج — 13,649 منتجًا: SR Legacy 2018-04 (7,793)، Foundation 2026-10-29 (424)، FNDDS 2024-10-31 (5,432) |
+| `anses-ciqual` | ANSES (France) | Licence Ouverte 2.0 (Etalab) | `verified` | الإنتاج — 3,185 صنفًا (إصدار 2020-07-07) |
+| `uk-cofid` | OHID (UK) | Open Government Licence v3.0 | `verified` | الإنتاج — 2,887 صنفًا (إصدار 2021) |
+| `eu-cosing` | European Commission CosIng | قرار إعادة الاستخدام 2011/833/EU | `verified` | الإنتاج — 33,588 مكوّنًا عبر واجهة البحث العامة |
+| `pubchem` | NLM | معرّفات وخصائص محسوبة (ملك عام)؛ التعليقات بترخيص منفصل | `verified` | الإنتاج — 65 مادة (معرّفات وخصائص فقط، بلا تعليقات) |
+| `sccs` | SCCS (EU) | قرار 2011/833/EU | `verified` | الإنتاج — 54 رأيًا |
+| `fda-cosmetics` | FDA | عمل حكومي أمريكي مع استثناءات | `verified` | قاعدة البيانات — 10 مداخل بحالة `machine_checked` (لا تدخل اللقطة حتى المراجعة) |
+| `open-food-facts` | Open Food Facts | ODbL 1.0 + CC BY-SA 4.0 | `verified` | عند الطلب — واجهة الباركود v3 فقط، بلا نسخ مجمّع |
+| `open-beauty-facts` | Open Beauty Facts | ODbL 1.0 + CC BY-SA 4.0 | `verified` | عند الطلب — واجهة الباركود v3 فقط، بلا نسخ مجمّع |
+| `efsa-openfoodtox` | EFSA | CC BY-ND 4.0 | `needs_review` | staging فقط — 15,333 صفًا (إصدار 3.0) |
+| `jecfa` | WHO/FAO | CC BY-NC-SA 3.0 IGO | `needs_review` | staging فقط — 6,552 فهرس تقييم (تجميعة CC BY من بوابة JECFA) |
+| `codex-gsfa` | FAO/WHO Codex | شروط FAO (غير تجارية) | `needs_review` | محجوب — لا ملف مجمّع ثابت، وصفحات FAO ترد 403 |
+| `fao-infoods` | FAO | تراخيص لكل مجموعة؛ شروط FAO افتراضيًا | `needs_review` | محجوب — لا توزيع آلي (PDF/Excel متفرقة) |
+| `echa` | ECHA | إشعار ECHA لإعادة الاستخدام | `needs_review` | محجوب — لا واجهة تصدير عامة؛ صفحات التنزيل ترد 403 |
+| `cir` | Cosmetic Ingredient Review | تقارير محمية بحقوق النشر | `restricted` | مرفوض — لا استيراد |
+| `curated-kb` | مِعيار | تجميع داخلي من وثائق رسمية | `verified` | الإنتاج — 56 مرجعًا و21 إضافة و50 مكوّنًا |
+
+> الأرقام أعلاه من تشغيل فعلي على PostgreSQL في 2026-12-01، لا تقديرات. المصادر المحجوبة موثّقة بأدلة الرفض ولم تُستبدل ببدائل غير رسمية.
 
 ### 9.1 التزامات إعادة الاستخدام
 
@@ -171,6 +174,7 @@ OCR والباركود ليسا مصدر بيانات علمية، بل وسيل
 3. يحوّل `needs_review` إلى staging فقط، حتى لو طلب المستخدم الإنتاج.
 4. يسجّل اسم الترخيص ورابطه في `source_registry`.
 5. يحفظ بصمة الملف وإصداره، ولا يعيد استيراد نفس البصمة دون `--force`.
+6. يمنع الاستبدال التنازلي: استيراد آلي (`machine_checked`) لا يستطيع الكتابة فوق سجل راجعه إنسان (`manually_verified`)، ولا فوق سجل `disputed`، ولا يوقظ سجلًا `deprecated`. تُسجَّل المحاولة في سجل التدقيق وتُحتسب «محفوظة دون استبدال».
 
 ### 9.3 ما لا يفعله
 

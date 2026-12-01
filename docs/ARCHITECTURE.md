@@ -35,8 +35,10 @@
 
 ### 2.2 طبقة البيانات (`src/database/`)
 - `food/additives.json`: 21 إضافة غذائية.
-- `cosmetics/ingredients.json`: 50 مكوّنًا تجميليًا.
-- `references/references.json`: 56 مرجعًا.
+- `cosmetics/ingredients.json`: الطبقة المنسّقة من المكونات التجميلية.
+- `references/references.json`: المراجع التنظيمية والعلمية.
+
+قاعدة PostgreSQL الموسّعة تحمل إلى جانبها منتجات الطعام والمكونات الخام؛ لكن `rules.json` لا يُصدّر إلا السجلات `manually_verified`، فلا يدخل المتصفح أي صف آلي غير مراجع.
 - `meta.json`: النسخة، تاريخ التحديث، العدادات، النطاق، سجل التغييرات.
 - `index.ts`: يحمّل JSON ويبني `referenceMap` ودوال `getReference` و`getReferences`.
 

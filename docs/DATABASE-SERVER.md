@@ -77,15 +77,23 @@ npm run db:migrate
 
 المصادر الحالية:
 
-| المفتاح | الترخيص | المستورد | الحالة |
+| المفتاح | الترخيص | المستورد | الحالة (تشغيل 2026-12-01) |
 |---|---|---|---|
-| `usda-fdc` | verified (عمل حكومي أمريكي) | `usda-fdc-branded` | منفّذ لملف Branded فقط |
-| `open-food-facts` | verified (ODbL + CC BY-SA) | `open-food-facts-jsonl` | منفّذ |
-| `open-beauty-facts` | verified (ODbL + CC BY-SA) | `open-beauty-facts-jsonl` | منفّذ |
-| `eu-cosing` | needs_review | `eu-cosing-csv` | منفّذ لكن الإنتاج محجوب حتى توثيق الترخيص |
-| `curated-kb` | verified (تجميع داخلي؛ كل مرجع بترخيصه) | `curated-kb` | منفّذ — يبذر قاعدة المعرفة المنسّقة فقط |
-| `efsa-openfoodtox`, `codex-gsfa`, `jecfa`, `fao-infoods`, `anses-ciqual`, `uk-cofid`, `pubchem`, `sccs`, `echa`, `fda-cosmetics` | needs_review | planned | غير قابلة للاستيراد |
-| `cir` | restricted | planned | مرفوض |
+| `usda-fdc` | verified (عمل حكومي أمريكي) | `usda-fdc-jsonl` | منفّذ — 13,649 منتجًا (SR + Foundation + FNDDS) |
+| `anses-ciqual` | verified (Licence Ouverte 2.0) | `anses-ciqual-xml` | منفّذ — 3,185 صنفًا |
+| `uk-cofid` | verified (OGL v3.0) | `uk-cofid-xlsx` | منفّذ — 2,887 صنفًا |
+| `eu-cosing` | verified (قرار 2011/833/EU) | `eu-cosing-csv` | منفّذ — 33,588 مكوّنًا |
+| `pubchem` | verified (معرّفات وخصائص) | `pubchem-jsonl` | منفّذ — 65 مادة |
+| `sccs` | verified (قرار 2011/833/EU) | `sccs-csv` | منفّذ — 54 رأيًا |
+| `fda-cosmetics` | verified (عمل حكومي) | `fda-cosmetics-csv` | منفّذ — 10 مداخل `machine_checked` (خارج اللقطة) |
+| `open-food-facts` / `open-beauty-facts` | verified (ODbL + CC BY-SA) | `open-*-jsonl` | عند الطلب — واجهة الباركود v3 |
+| `curated-kb` | verified (تجميع داخلي) | `curated-kb` | منفّذ — 56 مرجعًا و21 إضافة و50 مكوّنًا |
+| `efsa-openfoodtox` | needs_review (CC BY-ND 4.0) | `efsa-openfoodtox-xlsx` | staging — 15,333 صفًا |
+| `jecfa` | needs_review (CC BY-NC-SA) | `jecfa-csv` | staging — 6,552 فهرسًا |
+| `codex-gsfa` | needs_review (شروط FAO) | `codex-gsfa-csv` | محجوب — لا ملف مجمّع، وصفحات FAO ترد 403 |
+| `fao-infoods` | needs_review (شروط FAO) | `fao-infoods-csv` | محجوب — لا توزيع آلي |
+| `echa` | needs_review (إشعار ECHA) | `echa-csv` | محجوب — لا واجهة تصدير عامة (403) |
+| `cir` | restricted | `cir-linked-json` | مرفوض |
 
 ## 6. المستوردات المنفّذة
 
@@ -96,6 +104,12 @@ npm run db:migrate
 | `open-beauty-facts-jsonl` | `.jsonl` أو `.jsonl.gz` | `cosmetic_product` | لا يستنتج تراكيز من ترتيب INCI. |
 | `eu-cosing-csv` | تصدير CSV بفاصلة أو فاصلة منقوطة | `cosmetic_ingredient` | لا يحوّل نص القيود إلى `regulatory_limits`؛ يحفظه في `metadata` للمراجعة. |
 | `curated-kb` | `curated-kb.json` المولّد من `src/database` | `reference`, `food_additive`, `cosmetic_ingredient`, `regulatory_limit`, `scientific_assessment`, `toxicological_endpoint` | لا يخترع حقولًا غائبة؛ يحفظ السجل الكامل في `metadata` ويصدّر منه لاحقًا. |
+| `usda-fdc-jsonl` | JSONL مربوط من `scripts/join-usda.ts` أو `usda-json-jsonl.ts` | `food_product` | لا يستنتج قيمة غذائية غائبة؛ يحفظ الوحدة والأساس كما وردا. |
+| `anses-ciqual-xml` | أرشيف Ciqual ZIP الرسمي | `food_product` | يقرأ التركيب والثوابت؛ لا يفسّر `<`/`>` كقيمة مقاسة. |
+| `uk-cofid-xlsx` | مصنّف CoFID الرسمي | `food_product` | يحفظ `Tr` و`N` كما هما، ولا يحوّلهما إلى صفر. |
+| `pubchem-jsonl` | JSONL من `scripts/fetch-pubchem.ts` | `food_additive`, `cosmetic_ingredient` | معرّفات وخصائص فقط؛ لا يستورد التعليقات المساهمة. |
+| `sccs-csv` / `fda-cosmetics-csv` | ملفات منسّقة موثّقة | `scientific_assessment`, `regulatory_limit`, `cosmetic_ingredient`, `reference` | لا يستنتج حكم سلامة من اسم المادة. |
+| `efsa-openfoodtox-xlsx` | تصدير OpenFoodTox الرسمي | `scientific_assessment`, `toxicological_endpoint` | staging فقط؛ لا يرقّي السجلات تلقائيًا. |
 
 ## 7. تشغيل الاستيراد
 
@@ -271,7 +285,8 @@ pg_restore --dbname="$DATABASE_URL" --clean --if-exists backups/miyar-20261129T0
 
 - نُفِّذت المخططات والاستيراد التجريبي على PostgreSQL 16 داخل حاوية Podman؛ لا خادم إنتاج دائم أو مراقبة بعد.
 - لا توجد ملفات مصدر حقيقية محفوظة في Git؛ اختبار المستوردات يستخدم صفوفًا اصطناعية.
-- المستوردات المنفّذة تغطي أربعة مصادر فقط (USDA Branded وOpen Food Facts وOpen Beauty Facts وCosIng). المصادر الإلزامية الأخرى في المواصفة (EFSA OpenFoodTox، Codex GSFA، JECFA، INFOODS، Ciqual، CoFID، PubChem، SCCS، CIR، ECHA، FDA) ما زالت `planned` ولم تُستورد.
+- المستوردات المنفّذة تغطي كل مصدر إلزامي متاح قانونيًا: USDA (SR/Foundation/FNDDS)، Ciqual، CoFID، CosIng، PubChem، SCCS، FDA، وOF/OBF عند الطلب. EFSA وJECFA في staging لشروط الترخيص. Codex GSFA وFAO/INFOODS وECHA محجوبة لعدم توفر توزيع آلي رسمي أو لردّ 403؛ CIR مرفوض لترخيصه، ولم تُستبدل بأي مصدر غير رسمي.
+- استيراد آلي لا يستبدل سجلًا `manually_verified` أو `disputed`، ولا يوقظ `deprecated`؛ Attempts تُسجَّل في `audit_log` وتُحتسب «محفوظة دون استبدال».
 - **البند 21.8 منفّذ:** محركات التقييم تقرأ `src/database/generated/rules.json` المولّد من PostgreSQL، وليس ملفات JSON المنسّقة مباشرة. التصدير يقتصر على `manually_verified`، ويحمل كل سجل `provenance`، واللقطة موقّعة ببصمة SHA-256 ويتحقق `npm run validate` منها.
 - اللقطة المولّدة تُحفظ في Git؛ إذا تغيّرت القاعدة دون تشغيل `npm run rules:export` تبقى اللقطة قديمة، ولا توجد بعد مهمة CI تكتشف ذلك (CI لا يملك قاعدة بيانات).
 - `evidence.json` يُصدَّر للتدقيق والخادم، لكن التطبيق الثابت لا يشحنه ولا يعرض الحدود أو التقييمات من جداول القاعدة بعد؛ واجهة المعرفة ما زالت تقرأ الحقول المتداخلة داخل سجلات `rules.json`.

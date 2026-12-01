@@ -1,10 +1,14 @@
 import type { CosmeticIngredientPayload, ImportRow } from '../types';
 import type { AdapterOptions, SourceAdapter } from './types';
-import { firstValue, readCsv, splitList } from './lib/read';
+import { readCsv, splitList } from './lib/read';
 
 function str(value: string | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+function firstIdentifier(value: string | undefined): string | null {
+  return splitList(value?.replace(/\//g, ';'))[0] ?? null;
 }
 
 /**
@@ -23,8 +27,8 @@ export function mapCosingRow(row: Record<string, string>): ImportRow {
 
   const payload: CosmeticIngredientPayload = {
     inciName,
-    cas: firstValue(row.cas_no),
-    ec: firstValue(row.ec_no),
+    cas: firstIdentifier(row.cas_no),
+    ec: firstIdentifier(row.ec_no),
     functions: splitList(row.function),
     description: str(row.description),
     synonyms: [...new Set(synonyms)],
@@ -35,10 +39,12 @@ export function mapCosingRow(row: Record<string, string>): ImportRow {
     sourceRecordId: str(row.cosing_ref_no) ?? inciName,
     payload: {
       ...payload,
+      verificationState: 'machine_checked',
       metadata: {
         source: 'eu-cosing',
         restriction_raw: str(row.restriction),
         update_date: str(row.update_date),
+        note: 'تصدير رسمي من CosIng؛ النص التنظيمي محفوظ للمراجعة ولا يُفسَّر آليًا.',
       },
     },
   };

@@ -102,9 +102,7 @@ export async function exportRules(now = new Date()): Promise<RulesArtifact> {
          FROM regulatory_limits rl
          JOIN chemical_substances cs ON cs.id = rl.substance_id
          JOIN source_documents sd ON sd.id = rl.source_document_id
-         WHERE rl.verification_state = $1::verification_state
          ORDER BY cs.canonical_name, rl.jurisdiction_code, rl.limit_kind`,
-        [VERIFICATION_FILTER],
       ),
       pool.query(
         `SELECT sa.id, cs.canonical_name AS substance_name, sa.body, sa.assessment_id,
@@ -115,9 +113,7 @@ export async function exportRules(now = new Date()): Promise<RulesArtifact> {
          FROM scientific_assessments sa
          JOIN chemical_substances cs ON cs.id = sa.substance_id
          JOIN source_documents sd ON sd.id = sa.source_document_id
-         WHERE sa.verification_state = $1::verification_state
          ORDER BY cs.canonical_name, sa.body, sa.assessment_id`,
-        [VERIFICATION_FILTER],
       ),
       pool.query(
         `SELECT te.id, cs.canonical_name AS substance_name, te.endpoint_type,
@@ -128,19 +124,16 @@ export async function exportRules(now = new Date()): Promise<RulesArtifact> {
          FROM toxicological_endpoints te
          JOIN chemical_substances cs ON cs.id = te.substance_id
          JOIN source_documents sd ON sd.id = te.source_document_id
-         WHERE te.verification_state = $1::verification_state
          ORDER BY cs.canonical_name, te.endpoint_type`,
-        [VERIFICATION_FILTER],
       ),
     ]);
 
+    // Counts describe the browser bundle only. Evidence tables have their own
+    // counts because they now include machine-checked rows for audit.
     const counts = {
       references: references.rows.length,
       food_additives: food.rows.length,
       cosmetic_ingredients: cosmetics.rows.length,
-      regulatory_limits: limits.rows.length,
-      scientific_assessments: assessments.rows.length,
-      toxicological_endpoints: endpoints.rows.length,
     };
 
     const expected = {
@@ -183,8 +176,15 @@ export async function exportRules(now = new Date()): Promise<RulesArtifact> {
       })),
     };
 
+    const evidenceCounts = {
+      regulatory_limits: limits.rows.length,
+      scientific_assessments: assessments.rows.length,
+      toxicological_endpoints: endpoints.rows.length,
+    };
+
     const evidencePayload = {
       ...common,
+      evidence_counts: evidenceCounts,
       regulatoryLimits: limits.rows,
       scientificAssessments: assessments.rows,
       toxicologicalEndpoints: endpoints.rows,
@@ -212,6 +212,8 @@ export async function exportRules(now = new Date()): Promise<RulesArtifact> {
           checksum: artifact.checksum,
           evidence_checksum: evidenceChecksum,
           counts,
+          evidence_counts: evidenceCounts,
+          evidence_filter: 'كل حالات التحقق، مع حالة كل سجل',
           verification_filter: common.provenance.verification_filter,
           source: common.provenance.source,
           files: ['rules.json', 'evidence.json'],
@@ -237,8 +239,12 @@ async function main(): Promise<void> {
     process.stdout.write(
       `المراجع: ${counts.references} | الإضافات: ${counts.food_additives} | المكونات: ${counts.cosmetic_ingredients}\n`,
     );
+    const manifest = JSON.parse(await readFile(MANIFEST_PATH, 'utf8')) as {
+      evidence_counts?: Record<string, number>;
+    };
+    const evidence = manifest.evidence_counts ?? {};
     process.stdout.write(
-      `الحدود: ${counts.regulatory_limits} | التقييمات: ${counts.scientific_assessments} | النقاط السمية: ${counts.toxicological_endpoints}\n`,
+      `الأدلة: ${evidence.regulatory_limits ?? 0} حدًا | ${evidence.scientific_assessments ?? 0} تقييمًا | ${evidence.toxicological_endpoints ?? 0} نقطة سمية\n`,
     );
   } catch (error) {
     process.stderr.write(`فشل تصدير القواعد: ${describeError(error)}\n`);

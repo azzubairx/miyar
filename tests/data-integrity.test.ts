@@ -137,11 +137,15 @@ describe('generated rules artifact', () => {
   });
 
   it('exports the evidence tables separately from the browser rules', () => {
-    expect(evidenceJson.regulatoryLimits).toHaveLength(manifest.counts.regulatory_limits);
-    expect(evidenceJson.scientificAssessments).toHaveLength(manifest.counts.scientific_assessments);
+    const evidenceCounts = (
+      manifest as unknown as { evidence_counts: Record<string, number> }
+    ).evidence_counts;
+    expect(evidenceJson.regulatoryLimits).toHaveLength(evidenceCounts.regulatory_limits);
+    expect(evidenceJson.scientificAssessments).toHaveLength(evidenceCounts.scientific_assessments);
     expect(evidenceJson.toxicologicalEndpoints).toHaveLength(
-      manifest.counts.toxicological_endpoints,
+      evidenceCounts.toxicological_endpoints,
     );
+    expect(manifest.counts).not.toHaveProperty('regulatory_limits');
   });
 
   it('round-trips every curated record without losing a field', () => {

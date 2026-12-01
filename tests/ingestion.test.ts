@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isDowngrade } from '../ingestion/db';
 import { decideImport } from '../ingestion/lib/license';
 import {
   canonicalBarcode,
@@ -18,6 +19,18 @@ import { mapOpenFactsProduct } from '../ingestion/adapters/lib/open-facts';
 import { mapUsdaBrandedRow } from '../ingestion/adapters/usda-fdc-branded';
 import { mapCosingRow } from '../ingestion/adapters/eu-cosing-csv';
 import { rowsFromCuratedBundle, type CuratedBundle } from '../ingestion/adapters/curated-kb';
+import { rowsFromCofidSheets } from '../ingestion/adapters/uk-cofid-xlsx';
+import { rowsFromCiqualTables } from '../ingestion/adapters/anses-ciqual-xml';
+import { rowsFromPubchem } from '../ingestion/adapters/pubchem-jsonl';
+import { mapFdaRow } from '../ingestion/adapters/fda-cosmetics-csv';
+import { mapSccsRow } from '../ingestion/adapters/sccs-csv';
+import { mapCodexRow } from '../ingestion/adapters/codex-gsfa-csv';
+import { mapJecfaRow } from '../ingestion/adapters/jecfa-csv';
+import { rowsFromInfoods } from '../ingestion/adapters/fao-infoods-csv';
+import { mapEchaRow } from '../ingestion/adapters/echa-csv';
+import { rowsFromCir } from '../ingestion/adapters/cir-linked-json';
+import { rowsFromOpenFoodTox } from '../ingestion/adapters/efsa-openfoodtox-xlsx';
+import { rowsFromUsda } from '../ingestion/adapters/usda-fdc-jsonl';
 import referencesJson from '../src/database/references/references.json';
 import foodJson from '../src/database/food/additives.json';
 import cosmeticsJson from '../src/database/cosmetics/ingredients.json';
@@ -49,6 +62,21 @@ function sourceWithLicense(
     notes: '',
   };
 }
+
+describe('verification precedence', () => {
+  it('blocks a machine pass from overwriting human or disputed records', () => {
+    expect(isDowngrade('machine_checked', 'manually_verified')).toBe(true);
+    expect(isDowngrade('machine_checked', 'disputed')).toBe(true);
+    expect(isDowngrade('unverified', 'machine_checked')).toBe(true);
+  });
+
+  it('allows a human review to replace machine data and never resurrects deprecated rows', () => {
+    expect(isDowngrade('manually_verified', 'machine_checked')).toBe(false);
+    expect(isDowngrade('manually_verified', 'disputed')).toBe(false);
+    expect(isDowngrade('manually_verified', 'deprecated')).toBe(true);
+    expect(isDowngrade('machine_checked', 'deprecated')).toBe(true);
+  });
+});
 
 describe('license gate', () => {
   it('allows production only for a verified licence', () => {
@@ -251,6 +279,281 @@ describe('source adapters', () => {
   });
 });
 
+describe('scientific source adapters', () => {
+  it('joins CoFID sheets by Food Code and keeps Tr/N non-numeric', () => {
+    const header = [
+      'Food Code',
+      'Food Name',
+      'Description',
+      'Group',
+      'Previous',
+      'Main data references',
+      'Footnote',
+      'Water (g)',
+      'Protein (g)',
+    ];
+    const proximates = [
+      header,
+      [null, null, null, null, null, null, null, 'WATER', 'PROT'],
+      [null, null, null, null, null, null, null, 'Water', 'Protein'],
+      ['13-145', 'Ackee, canned, drained', '8 cans', 'DG', 554, '', null, '76.7', 'Tr'],
+    ];
+    const inorganics = [
+      [' ', 'Food Name', 'Description', 'Group', 'Previous', 'References', 'Footnote', 'Sodium (mg)'],
+      [null, null, null, null, null, null, null, 'NA'],
+      [null, null, null, null, null, null, null, 'Sodium'],
+      ['13-145', 'Ackee, canned, drained', '8 cans', 'DG', 554, '', null, '240'],
+    ];
+    const vitamins = [
+      ['Food Code', 'Food Name', 'Description', 'Group', 'Previous', 'References', 'Footnote', 'Vitamin C (mg)'],
+      [null, null, null, null, null, null, null, 'VITC'],
+      [null, null, null, null, null, null, null, 'Vitamin C'],
+      ['13-145', 'Ackee, canned, drained', '8 cans', 'DG', 554, '', null, 'N'],
+    ];
+
+    const rows = rowsFromCofidSheets({ proximates, inorganics, vitamins });
+    expect(rows).toHaveLength(1);
+    const nutrients = rows[0].payload.nutrients as Array<{
+      code: string;
+      amount: number | null;
+      raw?: string;
+    }>;
+    expect(nutrients.find((entry) => entry.code === 'water_g')?.amount).toBe(76.7);
+    expect(nutrients.find((entry) => entry.code === 'sodium_mg')?.amount).toBe(240);
+    expect(nutrients.find((entry) => entry.code === 'protein_g')?.amount).toBeNull();
+    expect(nutrients.find((entry) => entry.code === 'protein_g')?.raw).toBe('Tr');
+    expect(nutrients.find((entry) => entry.code === 'vitamin_c_mg')?.amount).toBeNull();
+    expect(rows[0].payload.countries).toEqual(['GB']);
+  });
+
+  it('joins Ciqual compositions by official code without inventing trace values', () => {
+    const rows = rowsFromCiqualTables({
+      foods: [
+        {
+          alim_code: 1000,
+          alim_nom_fr: 'Pastis',
+          alim_nom_eng: 'Pastis',
+          alim_grp_code: '06',
+          alim_ssgrp_code: '0603',
+        },
+      ],
+      constants: [
+        { const_code: '31000', const_nom_eng: 'Energy (kJ/100g)' },
+        { const_code: '10120', const_nom_eng: 'Magnesium (mg/100g)' },
+      ],
+      compositions: [
+        { alim_code: 1000, const_code: '31000', teneur: '625' },
+        { alim_code: 1000, const_code: '10120', teneur: 'traces' },
+      ],
+      groups: [
+        {
+          alim_grp_code: '06',
+          alim_grp_nom_eng: 'beverages',
+          alim_ssgrp_code: '0603',
+          alim_ssgrp_nom_eng: 'alcoholic beverages',
+        },
+      ],
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].sourceRecordId).toBe('ciqual:1000');
+    expect(rows[0].payload.category).toBe('beverages');
+    const nutrients = rows[0].payload.nutrients as Array<{
+      code: string;
+      amount: number | null;
+    }>;
+    expect(nutrients.find((entry) => entry.code === 'energy_kj')?.amount).toBe(625);
+    expect(nutrients.find((entry) => entry.code === 'ciqual_10120')?.amount).toBeNull();
+  });
+
+  it('imports PubChem identifiers only for successful records', () => {
+    const rows = rowsFromPubchem([
+      {
+        query: '50-00-0',
+        kind: 'cosmetic',
+        status: 'ok',
+        cid: 712,
+        title: 'Formaldehyde',
+        synonyms: ['Methanal'],
+        molecularFormula: 'CH2O',
+        molecularWeight: 30.026,
+        canonicalSmiles: 'C=O',
+      },
+      { query: '9999-99-9', kind: 'food', status: 'not_found' },
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].entityType).toBe('cosmetic_ingredient');
+    expect(rows[0].payload.inciName).toBe('Formaldehyde');
+    expect(rows[0].payload.verificationState).toBe('machine_checked');
+    expect((rows[0].payload.metadata as { cid: number }).cid).toBe(712);
+  });
+
+  it('maps FDA group restrictions to a reference plus a limit', () => {
+    const rows = mapFdaRow({
+      kind: 'group',
+      name: 'Mercury compounds',
+      status: 'restricted',
+      max_value: '65',
+      unit: 'ppm',
+      cfr: '21 CFR 700.13',
+      conditions: 'في منتجات منطقة العين فقط.',
+      source_url: 'https://www.fda.gov/example',
+    });
+    expect(Array.isArray(rows)).toBe(true);
+    const list = rows as Array<{ entityType: string; payload: Record<string, unknown> }>;
+    expect(list.map((row) => row.entityType)).toEqual(['reference', 'regulatory_limit']);
+    expect(list[1].payload.limitKind).toBe('max_concentration');
+    expect(list[1].payload.legalStatus).toBe('restricted');
+    expect(list[1].payload.maxValue).toBe(65);
+    expect(list[1].payload.conditionsAr).toBe('في منتجات منطقة العين فقط.');
+  });
+
+  it('maps SCCS opinion metadata without copying the opinion text', () => {
+    const row = mapSccsRow({
+      opinion_id: 'SCCS/1689/26',
+      title: 'Safety of Acetophenone',
+      substance: 'Acetophenone',
+      cas: '98-86-2',
+      ec: '202-708-7',
+      adopted: '14 October 2026',
+      url: 'https://health.ec.europa.eu/example',
+      category: 'Fragrance',
+    });
+    expect(row?.entityType).toBe('scientific_assessment');
+    expect(row?.payload.opinionDate).toBe('2026-10-14');
+    expect(row?.payload.body).toBe('SCCS');
+    expect(row?.payload.conclusion).toBeUndefined();
+  });
+
+  it('keeps Codex GMP as a condition, not a numeric limit', () => {
+    const row = mapCodexRow({
+      additive: 'SULFITES',
+      ins: '220',
+      food_category: '01.1',
+      max_level: 'GMP',
+      notes: 'Good manufacturing practice',
+    });
+    expect(row?.payload.limitKind).toBe('condition');
+    expect(row?.payload.maxValue).toBeNull();
+    expect(row?.payload.jurisdiction).toBe('CODEX');
+  });
+
+  it('maps JECFA assessment and numeric ADI separately', () => {
+    const rows = mapJecfaRow({
+      name: 'Sulfites',
+      jecfa_id: '1',
+      adi: '0.7',
+      adi_unit: 'mg/kg bw',
+      evaluation_year: '2006',
+      report: 'WHO TRS 930',
+      url: 'https://apps.who.int/example',
+    }) as Array<{ entityType: string; payload: Record<string, unknown> }>;
+    expect(rows.map((row) => row.entityType)).toEqual([
+      'scientific_assessment',
+      'toxicological_endpoint',
+    ]);
+    expect(rows[1].payload.value).toBe(0.7);
+    expect(rows[1].payload.endpointType).toBe('adi');
+  });
+
+  it('groups long-format INFOODS rows by food code', () => {
+    const rows = rowsFromInfoods([
+      {
+        food_code: 'F1',
+        name: 'Example food',
+        group: 'Cereals',
+        country: 'XX',
+        nutrient_code: 'PROT',
+        nutrient_name: 'Protein',
+        unit: 'g',
+        amount: '7.5',
+      },
+      {
+        food_code: 'F1',
+        name: 'Example food',
+        nutrient_code: 'FAT',
+        nutrient_name: 'Fat',
+        unit: 'g',
+        amount: '<0.1',
+      },
+    ]);
+    expect(rows).toHaveLength(1);
+    const nutrients = rows[0].payload.nutrients as Array<{
+      code: string;
+      amount: number | null;
+    }>;
+    expect(nutrients).toHaveLength(2);
+    expect(nutrients.find((entry) => entry.code === 'FAT')?.amount).toBeNull();
+  });
+
+  it('keeps ECHA hazard classification out of product judgments', () => {
+    const row = mapEchaRow({
+      name: 'Formaldehyde',
+      cas: '50-00-0',
+      ec: '200-001-8',
+      hazard_class: 'Carc. 1B',
+      status: 'Harmonised classification',
+    });
+    expect(row?.entityType).toBe('cosmetic_ingredient');
+    expect(row?.payload.verificationState).toBe('unverified');
+    expect((row?.payload.metadata as { hazard_class: string }).hazard_class).toBe('Carc. 1B');
+  });
+
+  it('stores CIR links only', () => {
+    const rows = rowsFromCir([
+      { report_id: 'CIR-1', title: 'Safety of X', ingredient: 'X', year: 2020, url: 'https://cir.example' },
+    ]);
+    expect(rows[0].entityType).toBe('reference');
+    expect((rows[0].payload.metadata as { link_only: boolean }).link_only).toBe(true);
+    expect(rows[0].payload.noteAr).toContain('رابط ببليوغرافي');
+  });
+
+  it('reads OpenFoodTox reference values and preserves ranges', () => {
+    const refSub = [
+      [null, 'Document UUID', 'Definition', 'Parent UUID', 'Inventory.CASNumber', 'IupacName'],
+      [0, 'ref-1', 'REFERENCE_SUBSTANCE', null, '50-00-0', 'Formaldehyde'],
+    ];
+    const sub = [
+      [null, 'Document UUID', 'Definition', 'Parent UUID', 'ChemicalName', 'ReferenceSubstance.ReferenceSubstance'],
+      [0, 'sub-1', 'SUBSTANCE', null, 'Formaldehyde', 'ref-1'],
+    ];
+    const toxRef = [
+      [
+        null,
+        'Document UUID',
+        'Definition',
+        'Parent UUID',
+        'AcceptableDailyIntake.Adi.lowerValue',
+        'AcceptableDailyIntake.Adi.upperValue',
+        'AcceptableDailyIntake.Adi.Unit',
+      ],
+      [0, 'tox-1', 'FLEX_SUM', 'sub-1', null, '0.15', 'mg/kg bw/day'],
+    ];
+
+    const rows = rowsFromOpenFoodTox({ refSub, sub, toxRef });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].entityType).toBe('toxicological_endpoint');
+    expect(rows[0].payload.substanceName).toBe('Formaldehyde');
+    expect(rows[0].payload.value).toBe(0.15);
+    expect((rows[0].payload.metadata as { range: { upper: number } }).range.upper).toBe(0.15);
+  });
+
+  it('imports joined USDA nutrient rows verbatim', () => {
+    const rows = rowsFromUsda([
+      {
+        fdcId: 123,
+        description: 'A food',
+        category: 'Snacks',
+        nutrients: [{ code: 'usda_1003', name: 'Protein', amount: 7.5, unit: 'g' }],
+      },
+    ]);
+    expect(rows).toHaveLength(1);
+    const nutrients = rows[0].payload.nutrients as Array<{ amount: number; unit: string }>;
+    expect(nutrients[0].amount).toBe(7.5);
+    expect(nutrients[0].unit).toBe('g');
+  });
+});
+
 describe('source registry', () => {
   it('has a valid licence status for every source', async () => {
     const registry = await loadRegistry();
@@ -286,9 +589,9 @@ describe('import pipeline refusals', () => {
     ).rejects.toBeInstanceOf(ImportRefusedError);
   });
 
-  it('refuses a source whose adapter is still planned', async () => {
+  it('refuses an unknown source key', async () => {
     await expect(
-      runImport({ sourceKey: 'efsa-openfoodtox', filePath: '/nonexistent', versionLabel: 'test' }),
+      runImport({ sourceKey: 'not-a-source', filePath: '/nonexistent', versionLabel: 'test' }),
     ).rejects.toBeInstanceOf(ImportRefusedError);
   });
 

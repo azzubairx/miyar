@@ -43,6 +43,7 @@ export interface StageSummary {
 export interface PromoteSummary {
   imported: number;
   unchanged: number;
+  preserved: number;
   failed: number;
 }
 
@@ -135,7 +136,7 @@ const VERIFICATION_STATES = [
   'deprecated',
 ] as const;
 
-type VerificationState = (typeof VERIFICATION_STATES)[number];
+export type VerificationState = (typeof VERIFICATION_STATES)[number];
 
 /**
  * Maps a payload state onto the database enum. The curated knowledge base says
@@ -148,6 +149,25 @@ function verificationState(value: unknown): VerificationState {
   return VERIFICATION_STATES.includes(state as VerificationState)
     ? (state as VerificationState)
     : 'unverified';
+}
+
+/**
+ * Trust order used to stop a lower-confidence import from silently overwriting
+ * better evidence. A dispute already on record outranks an automated pass, and
+ * a human review outranks both; deprecated rows are never resurrected by an
+ * import.
+ */
+const TRUST_RANK: Record<VerificationState, number> = {
+  unverified: 0,
+  machine_checked: 1,
+  disputed: 2,
+  manually_verified: 3,
+  deprecated: 4,
+};
+
+export function isDowngrade(incoming: VerificationState, existing: string): boolean {
+  const current = TRUST_RANK[existing as VerificationState] ?? 0;
+  return TRUST_RANK[incoming] < current;
 }
 
 
@@ -801,7 +821,7 @@ async function promoteCosmeticIngredient(
   client: PoolClient,
   row: StagedRow,
   context: PromoteContext,
-): Promise<'inserted' | 'updated' | 'unchanged'> {
+): Promise<'inserted' | 'updated' | 'unchanged' | 'preserved'> {
   const payload = row.payload;
   const inciName = text(payload.inciName);
   if (!inciName) throw new Error('اسم INCI مطلوب.');
@@ -856,6 +876,18 @@ async function promoteCosmeticIngredient(
       (await sameArray(client, 'cosmetic_ingredients', existing.rows[0].id, 'functions', functions))
     ) {
       return 'unchanged';
+    }
+    if (isDowngrade(state, existing.rows[0].verification_state)) {
+      await writeAudit(
+        client,
+        'cosmetic_ingredients',
+        existing.rows[0].id,
+        'reject',
+        { verificationState: existing.rows[0].verification_state },
+        { verificationState: state },
+        `رُفض استبدال سجل أعلى ثقة من ${context.sourceKey}`,
+      );
+      return 'preserved';
     }
     await client.query(
       `UPDATE cosmetic_ingredients SET
@@ -941,7 +973,7 @@ async function promoteFoodAdditive(
   client: PoolClient,
   row: StagedRow,
   context: PromoteContext,
-): Promise<'inserted' | 'updated' | 'unchanged'> {
+): Promise<'inserted' | 'updated' | 'unchanged' | 'preserved'> {
   const payload = row.payload;
   const canonicalName = text(payload.canonicalName);
   if (!canonicalName) throw new Error('اسم المادة مطلوب.');
@@ -1013,6 +1045,18 @@ async function promoteFoodAdditive(
       (await sameArray(client, 'food_additives', existing.rows[0].id, 'functional_classes', functionalClasses))
     ) {
       return 'unchanged';
+    }
+    if (isDowngrade(state, existing.rows[0].verification_state)) {
+      await writeAudit(
+        client,
+        'food_additives',
+        existing.rows[0].id,
+        'reject',
+        { verificationState: existing.rows[0].verification_state },
+        { verificationState: state },
+        `رُفض استبدال سجل أعلى ثقة من ${context.sourceKey}`,
+      );
+      return 'preserved';
     }
     await client.query(
       `UPDATE food_additives SET
@@ -1529,7 +1573,7 @@ export async function promoteStaging(
   context: PromoteContext,
   batchSize = 250,
 ): Promise<PromoteSummary> {
-  const summary: PromoteSummary = { imported: 0, unchanged: 0, failed: 0 };
+  const summary: PromoteSummary = { imported: 0, unchanged: 0, preserved: 0, failed: 0 };
 
   for (;;) {
     const batch = await pool.query<{
@@ -1560,7 +1604,7 @@ export async function promoteStaging(
           errors: [],
         };
         try {
-          let action: 'inserted' | 'updated' | 'unchanged' = 'unchanged';
+          let action: 'inserted' | 'updated' | 'unchanged' | 'preserved' = 'unchanged';
           switch (staged.entity_type) {
             case 'food_product':
               action = await promoteProduct(client, 'food', row, context);
@@ -1591,6 +1635,7 @@ export async function promoteStaging(
           }
 
           if (action === 'unchanged') summary.unchanged += 1;
+          else if (action === 'preserved') summary.preserved += 1;
           else summary.imported += 1;
 
           await client.query(

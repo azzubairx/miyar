@@ -86,6 +86,7 @@ function emptySummary(
     recordsRejected: 0,
     duplicates: 0,
     unchanged: 0,
+    preserved: 0,
     stagingOnly: decision.mode === 'staging',
     dryRun: false,
     skipped: false,
@@ -182,6 +183,7 @@ export async function runImport(options: RunImportOptions): Promise<ImportSummar
       });
       summary.recordsImported = promoted.imported;
       summary.unchanged = promoted.unchanged;
+      summary.preserved = promoted.preserved;
       summary.recordsRejected += promoted.failed;
     }
 
@@ -198,6 +200,7 @@ export async function runImport(options: RunImportOptions): Promise<ImportSummar
         stagingOnly: summary.stagingOnly,
         duplicates: summary.duplicates,
         unchanged: summary.unchanged,
+        preserved: summary.preserved,
         invalidRows: staged.invalid,
         adapterLimitations: adapter.limitations,
         license: source.license,

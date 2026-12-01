@@ -96,6 +96,7 @@ async function ingest(values: Record<string, unknown>): Promise<number> {
   process.stdout.write(line('السجلات المرفوضة', summary.recordsRejected) + '\n');
   process.stdout.write(line('مكررة داخل الدفعة', summary.duplicates) + '\n');
   process.stdout.write(line('دون تغيير', summary.unchanged) + '\n');
+  process.stdout.write(line('محفوظة دون استبدال', summary.preserved) + '\n');
   if (summary.dryRun) process.stdout.write('تشغيل تجريبي: لم تُكتب أي بيانات.\n');
   if (summary.stagingOnly && !summary.dryRun) {
     process.stdout.write('تحميل إلى staging فقط؛ لم تُكتب جداول الإنتاج.\n');

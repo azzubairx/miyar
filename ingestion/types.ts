@@ -177,6 +177,7 @@ export interface ImportSummary {
   recordsRejected: number;
   duplicates: number;
   unchanged: number;
+  preserved: number;
   stagingOnly: boolean;
   dryRun: boolean;
   skipped: boolean;

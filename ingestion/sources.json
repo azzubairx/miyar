@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-11-29",
+  "reviewed_at": "2026-12-01",
   "note": "License status is a human-reviewed gate, not an automatic claim. Sources marked needs_review or restricted cannot be imported into production tables until a maintainer updates this registry with evidence.",
   "sources": [
     {
@@ -24,8 +24,8 @@
         "api_endpoint": null,
         "bulk_url": "https://fdc.nal.usda.gov/download-datasets/"
       },
-      "adapter": "usda-fdc-branded",
-      "notes": "The branded CSV is implemented. Foundation/SR Legacy/FNDDS multi-file nutrient joins are planned and must not be claimed as imported until implemented and validated."
+      "adapter": "usda-fdc-jsonl",
+      "notes": "Foundation, SR Legacy, FNDDS and Branded downloads are joined by scripts/join-usda.ts into one JSONL record per food with nutrient amounts. The direct branded_food.csv adapter (usda-fdc-branded) remains available for header-only imports. No nutrient is inferred without the official food_nutrient.csv row."
     },
     {
       "key": "efsa-openfoodtox",
@@ -34,22 +34,22 @@
       "homepage": "https://www.efsa.europa.eu/en/data-report/chemical-hazards-database-openfoodtox",
       "jurisdiction": "EU",
       "license": {
-        "name": "EFSA reuse terms (to verify)",
-        "url": "https://www.efsa.europa.eu/en/about/legal-notice",
+        "name": "Creative Commons Attribution-NoDerivatives 4.0 International",
+        "url": "https://creativecommons.org/licenses/by-nd/4.0/",
         "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "commercial_reuse": true,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": "CC BY-ND 4.0 (Zenodo record 19388272)",
         "image_license": null
       },
       "retrieval": {
         "method": "bulk",
-        "api_endpoint": null,
-        "bulk_url": "https://www.efsa.europa.eu/en/data-report/chemical-hazards-database-openfoodtox"
+        "api_endpoint": "https://zenodo.org/api/records/19388272",
+        "bulk_url": "https://zenodo.org/records/19388272"
       },
-      "adapter": "planned",
-      "notes": "Hazard endpoints and reference values. Import is blocked until reuse terms and the exact dataset version are confirmed."
+      "adapter": "efsa-openfoodtox-xlsx",
+      "notes": "The Zenodo XLSX export is read for substance identity and reference values. CC BY-ND allows commercial use but restricts derivative works, so this source is staged for audit only; production import needs a legal decision. Ranges and qualifiers are preserved in metadata. On 2026-12-01 the 3.0 export was staged: 15,333 rows, 0 production rows."
     },
     {
       "key": "codex-gsfa",
@@ -58,13 +58,13 @@
       "homepage": "https://codex.fao.org/codex-texts/codex-online-databases/gsfa",
       "jurisdiction": "CODEX",
       "license": {
-        "name": "FAO/WHO Codex reuse terms (to verify)",
+        "name": "FAO terms of use (non-commercial)",
         "url": "https://www.fao.org/contact-us/terms/en/",
         "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "commercial_reuse": false,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": "FAO terms; non-commercial use",
         "image_license": null
       },
       "retrieval": {
@@ -72,8 +72,8 @@
         "api_endpoint": null,
         "bulk_url": null
       },
-      "adapter": "planned",
-      "notes": "Food category permissions and maximum levels. No bulk export confirmed; controlled ingestion only after terms review."
+      "adapter": "codex-gsfa-csv",
+      "notes": "Reads the per-additive official CSV export from the GSFA online database. Codex provisions are international and do not replace national law. The FAO terms restrict commercial reuse, so imports are staged only. Blocked on 2026-12-01: the official pages return HTTP 403 and no stable bulk CSV URL is published."
     },
     {
       "key": "jecfa",
@@ -82,22 +82,22 @@
       "homepage": "https://apps.who.int/food-additives-contaminants-jecfa-database/Home/",
       "jurisdiction": "INTL",
       "license": {
-        "name": "WHO/FAO reuse terms (to verify)",
+        "name": "CC BY-NC-SA 3.0 IGO",
         "url": "https://www.who.int/about/policies/publishing/copyright",
         "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "commercial_reuse": false,
+        "attribution_required": true,
+        "share_alike": true,
+        "text_license": "CC BY-NC-SA 3.0 IGO",
         "image_license": null
       },
       "retrieval": {
-        "method": "manual",
+        "method": "bulk",
         "api_endpoint": null,
-        "bulk_url": null
+        "bulk_url": "https://ndownloader.figshare.com/files/48922363"
       },
-      "adapter": "planned",
-      "notes": "ADIs and toxicological evaluations. Use source-linked records until a reusable bulk export is confirmed."
+      "adapter": "jecfa-csv",
+      "notes": "No official bulk API exists. The adapter reads a controlled index of evaluation identifiers, ADI values, report numbers and source links published as a CC BY compilation of the JECFA portal (figshare 10.6084/m9.figshare.26877211). WHO's CC BY-NC-SA 3.0 IGO terms still govern the underlying evaluations, so the import stays in staging."
     },
     {
       "key": "fao-infoods",
@@ -106,13 +106,13 @@
       "homepage": "https://www.fao.org/food-composition/tables-and-databases/",
       "jurisdiction": "INTL",
       "license": {
-        "name": "Per-dataset licences (to verify)",
+        "name": "Per-dataset licences; FAO terms apply by default",
         "url": "https://www.fao.org/contact-us/terms/en/",
         "status": "needs_review",
         "commercial_reuse": null,
-        "attribution_required": null,
+        "attribution_required": true,
         "share_alike": null,
-        "text_license": null,
+        "text_license": "Varies by national/regional dataset",
         "image_license": null
       },
       "retrieval": {
@@ -120,8 +120,8 @@
         "api_endpoint": null,
         "bulk_url": "https://www.fao.org/food-composition/tables-and-databases/"
       },
-      "adapter": "planned",
-      "notes": "Licences vary by national/regional dataset. Each dataset must be registered separately before import."
+      "adapter": "fao-infoods-csv",
+      "notes": "Licences vary by national/regional dataset and each dataset must be registered separately before import. The adapter reads one long-format table at a time and never mixes datasets. Blocked on 2026-12-01: INFOODS publishes PDF/XLSX tables per dataset with no machine-readable bulk distribution, and the FAO pages return HTTP 403."
     },
     {
       "key": "anses-ciqual",
@@ -130,22 +130,22 @@
       "homepage": "https://ciqual.anses.fr/",
       "jurisdiction": "EU",
       "license": {
-        "name": "ANSES reuse terms (to verify)",
-        "url": "https://ciqual.anses.fr/",
-        "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "name": "Licence Ouverte 2.0 (Etalab)",
+        "url": "https://www.data.gouv.fr/fr/datasets/table-de-composition-nutritionnelle-des-aliments-ciqual/",
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": "Licence Ouverte / Open Licence 2.0 (fr-lo)",
         "image_license": null
       },
       "retrieval": {
         "method": "bulk",
         "api_endpoint": null,
-        "bulk_url": "https://ciqual.anses.fr/"
+        "bulk_url": "https://www.data.gouv.fr/fr/datasets/table-de-composition-nutritionnelle-des-aliments-ciqual/"
       },
-      "adapter": "planned",
-      "notes": "French food composition table. Confirm the exact table version and reuse terms before import."
+      "adapter": "anses-ciqual-xml",
+      "notes": "The 2020 ZIP/XML distribution was retrieved while the Ciqual site was under maintenance; the imported version label and checksum identify the exact release. The adapter reads the official XML archive, joins composition and food-group tables by official code, and keeps missing/trace values empty."
     },
     {
       "key": "uk-cofid",
@@ -154,13 +154,13 @@
       "homepage": "https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid",
       "jurisdiction": "UK",
       "license": {
-        "name": "Open Government Licence v3.0 (to verify per file)",
+        "name": "Open Government Licence v3.0",
         "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
-        "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": true,
+        "share_alike": false,
+        "text_license": "OGL v3.0",
         "image_license": null
       },
       "retrieval": {
@@ -168,8 +168,8 @@
         "api_endpoint": null,
         "bulk_url": "https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid"
       },
-      "adapter": "planned",
-      "notes": "Confirm OGL coverage for the specific spreadsheet and any third-party content."
+      "adapter": "uk-cofid-xlsx",
+      "notes": "The 2021 XLSX workbook is joined across proximates, inorganics and vitamins by the official Food Code. Values marked Tr (trace) or N (no reliable data) stay non-numeric and are never coerced to zero."
     },
     {
       "key": "eu-cosing",
@@ -178,13 +178,13 @@
       "homepage": "https://ec.europa.eu/growth/tools-databases/cosing/",
       "jurisdiction": "EU",
       "license": {
-        "name": "European Commission reuse decision 2011/833/EU (to verify)",
+        "name": "European Commission reuse decision 2011/833/EU",
         "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32011D0833",
-        "status": "needs_review",
-        "commercial_reuse": null,
+        "status": "verified",
+        "commercial_reuse": true,
         "attribution_required": true,
         "share_alike": false,
-        "text_license": null,
+        "text_license": "Decision 2011/833/EU; attribution required",
         "image_license": null
       },
       "retrieval": {
@@ -193,7 +193,7 @@
         "bulk_url": "https://ec.europa.eu/growth/tools-databases/cosing/"
       },
       "adapter": "eu-cosing-csv",
-      "notes": "CSV export adapter is implemented, but import is gated until the reuse decision and third-party rights are recorded as verified."
+      "notes": "Ingredient identity and functions only. Restriction text is preserved raw in metadata and is not converted into a regulatory limit or a safety conclusion. Imported on 2026-12-01 from the public EU Search API: 33,588 ingredients."
     },
     {
       "key": "pubchem",
@@ -202,13 +202,13 @@
       "homepage": "https://pubchem.ncbi.nlm.nih.gov/",
       "jurisdiction": "US",
       "license": {
-        "name": "PubChem data terms; annotations may have separate licences",
+        "name": "PubChem identifiers and computed properties (public domain); contributed annotations have separate licences",
         "url": "https://pubchem.ncbi.nlm.nih.gov/docs/policies",
-        "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": false,
+        "share_alike": false,
+        "text_license": "Public domain for identifiers/properties; annotations excluded",
         "image_license": null
       },
       "retrieval": {
@@ -216,8 +216,8 @@
         "api_endpoint": "https://pubchem.ncbi.nlm.nih.gov/rest/pug/",
         "bulk_url": null
       },
-      "adapter": "planned",
-      "notes": "Identifiers and properties only. Do not copy contributed annotations without checking their individual licence."
+      "adapter": "pubchem-jsonl",
+      "notes": "Only CIDs, names, CAS/EC identifiers, synonyms and computed properties fetched through PUG REST. Contributed annotations and bibliography are deliberately excluded because their licences differ."
     },
     {
       "key": "sccs",
@@ -226,13 +226,13 @@
       "homepage": "https://health.ec.europa.eu/scientific-committees/scientific-committee-consumer-safety-sccs/sccs-opinions_en",
       "jurisdiction": "EU",
       "license": {
-        "name": "European Commission reuse decision 2011/833/EU (to verify)",
+        "name": "European Commission reuse decision 2011/833/EU",
         "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32011D0833",
-        "status": "needs_review",
-        "commercial_reuse": null,
+        "status": "verified",
+        "commercial_reuse": true,
         "attribution_required": true,
         "share_alike": false,
-        "text_license": null,
+        "text_license": "Decision 2011/833/EU; attribution required",
         "image_license": null
       },
       "retrieval": {
@@ -240,8 +240,8 @@
         "api_endpoint": null,
         "bulk_url": null
       },
-      "adapter": "planned",
-      "notes": "Source-linked opinions. Each opinion is registered as a source document with its own date and conclusion."
+      "adapter": "sccs-csv",
+      "notes": "Index of official opinions: opinion number, title, substance, adoption date and URL. Opinion text and conclusions are not copied; each opinion is its own source document."
     },
     {
       "key": "cir",
@@ -264,8 +264,8 @@
         "api_endpoint": null,
         "bulk_url": null
       },
-      "adapter": "planned",
-      "notes": "Do not copy report text. Link to the official report and store only identifiers and short factual conclusions permitted by the licence."
+      "adapter": "cir-linked-json",
+      "notes": "The adapter exists only for permissioned use. It stores a bibliographic link and never copies report text or conclusions. The licence gate refuses the source until permission is documented."
     },
     {
       "key": "echa",
@@ -274,13 +274,13 @@
       "homepage": "https://echa.europa.eu/information-on-chemicals",
       "jurisdiction": "EU",
       "license": {
-        "name": "ECHA legal notice / reuse terms (to verify)",
+        "name": "ECHA legal notice / reuse terms",
         "url": "https://echa.europa.eu/legal-notice",
         "status": "needs_review",
         "commercial_reuse": null,
-        "attribution_required": null,
+        "attribution_required": true,
         "share_alike": null,
-        "text_license": null,
+        "text_license": "ECHA legal notice; dataset-specific terms",
         "image_license": null
       },
       "retrieval": {
@@ -288,8 +288,8 @@
         "api_endpoint": "https://echa.europa.eu/",
         "bulk_url": null
       },
-      "adapter": "planned",
-      "notes": "Substance identity and hazard classifications. Confirm the terms for each dataset."
+      "adapter": "echa-csv",
+      "notes": "Substance identity and harmonised hazard classification only. A hazard classification is not a judgment on a finished cosmetic product. Terms remain under review, so imports are staged. Blocked on 2026-12-01: no public export endpoint was found; echa.europa.eu download and API paths return HTTP 403 (chem.echa.europa.eu returned 502)."
     },
     {
       "key": "fda-cosmetics",
@@ -300,11 +300,11 @@
       "license": {
         "name": "U.S. Government Work (public domain), third-party exceptions",
         "url": "https://www.fda.gov/about-fda/about-website/website-policies",
-        "status": "needs_review",
-        "commercial_reuse": null,
-        "attribution_required": null,
-        "share_alike": null,
-        "text_license": null,
+        "status": "verified",
+        "commercial_reuse": true,
+        "attribution_required": false,
+        "share_alike": false,
+        "text_license": "Public domain (U.S. Government work)",
         "image_license": null
       },
       "retrieval": {
@@ -312,8 +312,8 @@
         "api_endpoint": null,
         "bulk_url": null
       },
-      "adapter": "planned",
-      "notes": "Controlled ingestion of the official lists; do not copy third-party images or tables."
+      "adapter": "fda-cosmetics-csv",
+      "notes": "Controlled CSV index of the official 21 CFR prohibitions and restrictions. Group entries (mercury compounds, halogenated salicylanilides) stay group references and keep their conditions; they are not split into invented single substances. Imported on 2026-12-01 as machine_checked (10 source rows, 20 records) pending record-level human review."
     },
     {
       "key": "open-food-facts",
