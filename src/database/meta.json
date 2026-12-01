@@ -1,9 +1,12 @@
 {
   "version": "1.0.0",
   "updated": "2026-11-27",
-  "platform_version": "0.5.0",
-  "platform_updated": "2026-12-01",
+  "platform_version": "0.5.1",
+  "platform_updated": "2026-12-02",
   "platform_changelog_ar": [
+    "0.5.1 — عرضا food_ingredients وcosmetic_regulations، وتقرير جودة يعرض النسخة الحالية لكل مصدر وعدد السجلات المرتبطة بمصدر موثّق، ومطابقة INCI تامة قبل الضبابية، وETag وتخزين مؤقت لطلبات البحث، وأمر db:queries لمراقبة الأداء.",
+    "0.5.1 — تصحيح الوثائق التي ادّعت عدم تشغيل القاعدة أو ضم USDA Branded، وتوثيق أن OFF/OBF بحث عند الطلب فقط وأن Branded غير مستورد.",
+    "0.5.0 — تغطية المصادر الإلزامية المتاحة قانونيًا: USDA SR/Foundation/FNDDS، Ciqual، CoFID، CosIng، PubChem، SCCS، FDA، مع staging لـEFSA وJECFA وحجب Codex/INFOODS/ECHA ورفض CIR.",
     "0.4.0 — ربط محركات التقييم بقاعدة PostgreSQL: مستورد curated-kb يبذر المراجع والإضافات والمكونات والحدود والتقييمات والنقاط السمية عبر بوابة الترخيص وstaging، ثم يصدّر rules.json من السجلات manually_verified فقط.",
     "0.4.0 — لقطة قواعد موقّعة: checksum SHA-256، وprovenance لكل سجل، وmanifest بأعداد فعلية، وevidence.json منفصل للحدود والتقييمات لا يُشحن للمتصفح، وتحقّق آلي في npm run validate.",
     "0.4.0 — جدول knowledge_references، وأعمدة metadata للسجلات المنسّقة، وترقية verified إلى manually_verified، و8 اختبارات جديدة (الإجمالي 132).",

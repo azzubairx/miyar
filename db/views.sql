@@ -144,11 +144,124 @@ LEFT JOIN substance_identifiers i ON i.substance_id = s.id
 LEFT JOIN substance_synonyms sy ON sy.substance_id = s.id
 GROUP BY s.id;
 
+-- Food ingredient declarations. The label record is the source of truth for
+-- a product's ingredient text; additive-level interpretation stays in
+-- food_additives so a label is never promoted to a scientific fact.
+CREATE OR REPLACE VIEW food_ingredients AS
+SELECT
+  l.id,
+  l.food_product_id,
+  p.barcode,
+  p.name AS product_name,
+  l.raw_ingredients_text AS declared_ingredients,
+  l.label_language,
+  l.image_url,
+  l.image_license,
+  l.source_id,
+  l.source_record_id,
+  l.source_version_id,
+  l.retrieved_at,
+  l.verification_state
+FROM product_label_records l
+JOIN food_products p ON p.id = l.food_product_id
+WHERE l.product_kind = 'food';
+
+-- Cosmetic regulatory conditions, kept separate from food-additive limits.
+-- A cosmetic rule is a row in regulatory_limits with context = 'cosmetic'.
+CREATE OR REPLACE VIEW cosmetic_regulations AS
+SELECT
+  r.id,
+  r.substance_id,
+  ci.inci_name,
+  r.jurisdiction_code,
+  r.product_type,
+  r.exposure_route,
+  r.limit_kind,
+  r.legal_status,
+  r.max_value,
+  r.unit,
+  r.conditions_ar,
+  r.conditions_en,
+  r.effective_from,
+  r.effective_to,
+  r.source_document_id,
+  r.source_version_id,
+  r.source_record_id,
+  r.verification_state,
+  r.confidence,
+  r.retrieved_at,
+  r.last_reviewed_at
+FROM regulatory_limits r
+LEFT JOIN cosmetic_ingredients ci
+  ON ci.id = r.cosmetic_ingredient_id
+  OR (r.cosmetic_ingredient_id IS NULL AND ci.substance_id = r.substance_id)
+WHERE r.context = 'cosmetic';
+
+-- Records whose provenance points at a licence-verified source. This is a
+-- record count, not a source count: the dashboard reports both.
+CREATE OR REPLACE VIEW v_verified_source_records AS
+SELECT 'chemical_substances'::text AS table_name, c.id
+FROM chemical_substances c
+JOIN source_registry s ON s.id = c.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'food_additives', a.id
+FROM food_additives a
+JOIN source_registry s ON s.id = a.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'cosmetic_ingredients', c.id
+FROM cosmetic_ingredients c
+JOIN source_registry s ON s.id = c.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'food_products', p.id
+FROM food_products p
+JOIN source_registry s ON s.id = p.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'cosmetic_products', p.id
+FROM cosmetic_products p
+JOIN source_registry s ON s.id = p.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'product_label_records', l.id
+FROM product_label_records l
+JOIN source_registry s ON s.id = l.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'nutrient_composition', n.id
+FROM nutrient_composition n
+JOIN source_registry s ON s.id = n.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'regulatory_limits', r.id
+FROM regulatory_limits r
+JOIN source_documents d ON d.id = r.source_document_id
+JOIN source_registry s ON s.id = d.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'scientific_assessments', a.id
+FROM scientific_assessments a
+JOIN source_documents d ON d.id = a.source_document_id
+JOIN source_registry s ON s.id = d.source_id
+WHERE s.license_status = 'verified'
+UNION ALL
+SELECT 'toxicological_endpoints', e.id
+FROM toxicological_endpoints e
+JOIN source_documents d ON d.id = e.source_document_id
+JOIN source_registry s ON s.id = d.source_id
+WHERE s.license_status = 'verified';
+
 -- Created last: depends on the helper views above.
+-- Dropped first because the column list is extended; CREATE OR REPLACE cannot
+-- reorder an existing view's columns.
+DROP VIEW IF EXISTS v_quality_overview;
 CREATE OR REPLACE VIEW v_quality_overview AS
 SELECT
   (SELECT count(*) FROM food_products)                                  AS food_products,
   (SELECT count(*) FROM cosmetic_products)                              AS cosmetic_products,
+  (SELECT count(*) FROM food_ingredients)                               AS food_ingredient_records,
   (SELECT count(*) FROM food_additives)                                 AS food_additive_records,
   (SELECT count(*) FROM cosmetic_ingredients)                           AS cosmetic_ingredient_records,
   (SELECT count(*) FROM chemical_substances)                            AS chemical_substances,
@@ -157,6 +270,7 @@ SELECT
   (SELECT count(*) FROM scientific_assessments)                         AS scientific_assessments,
   (SELECT count(*) FROM source_registry WHERE license_status = 'verified') AS verified_sources,
   (SELECT count(*) FROM source_registry)                                AS registered_sources,
+  (SELECT count(*) FROM v_verified_source_records)                      AS records_with_verified_source,
   (SELECT coalesce(sum(not_verified), 0) FROM v_unverified_by_table)    AS records_awaiting_verification,
   (SELECT coalesce(sum(record_count), 0) FROM v_duplicate_substances)   AS duplicate_records,
   (SELECT count(*) FROM v_missing_identifiers)                          AS substances_missing_identifiers,

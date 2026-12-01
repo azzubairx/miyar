@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import type { Pool } from 'pg';
@@ -70,15 +71,28 @@ function send(
   body: unknown,
 ): void {
   const payload = JSON.stringify(body);
-  res.writeHead(status, {
+  const etag = `"${createHash('sha256').update(payload).digest('base64url').slice(0, 22)}"`;
+  const cacheable = req.method === 'GET' && status === 200;
+  const headers: Record<string, string | number> = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(payload),
-    'Cache-Control': 'no-store',
+    'Cache-Control': cacheable
+      ? 'public, max-age=60, stale-while-revalidate=300'
+      : 'no-store',
+    ETag: etag,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Access-Control-Allow-Origin': corsOrigin(req),
     Vary: 'Origin',
-  });
+  };
+
+  if (cacheable && req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+
+  headers['Content-Length'] = Buffer.byteLength(payload);
+  res.writeHead(status, headers);
   res.end(payload);
 }
 
@@ -213,6 +227,18 @@ async function exactSubstances(pool: Pool, identifier: DetectedIdentifier): Prom
   return fetchSubstances(pool, result.rows.map((row) => row.id));
 }
 
+async function exactInciSubstances(pool: Pool, query: string): Promise<SubstanceRow[]> {
+  const result = await pool.query<{ id: string }>(
+    `SELECT DISTINCT s.id
+     FROM cosmetic_ingredients ci
+     JOIN chemical_substances s ON s.id = ci.substance_id
+     WHERE upper(ci.inci_name) = upper($1)
+     LIMIT 20`,
+    [query],
+  );
+  return fetchSubstances(pool, result.rows.map((row) => row.id));
+}
+
 async function fuzzySubstances(
   pool: Pool,
   query: string,
@@ -286,6 +312,25 @@ async function searchSubstances(
       });
       return;
     }
+  }
+
+  // An INCI name is not a syntax-detectable identifier, but an exact INCI
+  // match must still win over fuzzy text matching.
+  const exactInci = await exactInciSubstances(pool, query);
+  if (exactInci.length > 0) {
+    send(req, res, 200, {
+      query,
+      kind: 'substance',
+      match: 'exact',
+      identifier: { scheme: 'inci', value: query },
+      count: exactInci.length,
+      limit,
+      offset: 0,
+      hasMore: false,
+      nextOffset: null,
+      results: exactInci.map((row) => ({ ...row, match: 'exact' })),
+    });
+    return;
   }
 
   const fuzzy = await fuzzySubstances(pool, query, limit, offset);

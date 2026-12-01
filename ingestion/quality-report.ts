@@ -5,6 +5,7 @@ import { createPool, describeError, readQuality, type QualitySnapshot } from './
 const OVERVIEW_LABELS: Record<string, string> = {
   food_products: 'منتجات غذائية',
   cosmetic_products: 'منتجات تجميلية',
+  food_ingredient_records: 'سجلات مكونات غذائية (ملصقات)',
   food_additive_records: 'سجلات إضافات غذائية',
   cosmetic_ingredient_records: 'سجلات مكونات تجميلية',
   chemical_substances: 'مواد كيميائية',
@@ -13,6 +14,7 @@ const OVERVIEW_LABELS: Record<string, string> = {
   scientific_assessments: 'تقييمات علمية',
   verified_sources: 'مصادر موثّقة الترخيص',
   registered_sources: 'مصادر مسجّلة',
+  records_with_verified_source: 'سجلات مرتبطة بمصدر موثّق',
   records_awaiting_verification: 'سجلات تنتظر التحقق',
   duplicate_records: 'سجلات مكررة محتملة',
   substances_missing_identifiers: 'مواد بلا معرّفات',
@@ -22,6 +24,12 @@ const OVERVIEW_LABELS: Record<string, string> = {
 function cell(value: unknown): string {
   if (value == null) return '—';
   return String(value).replace(/\|/g, '\\|');
+}
+
+function timestamp(value: unknown): string {
+  if (value == null || value === '') return '—';
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? cell(value) : date.toISOString();
 }
 
 export function qualityToMarkdown(snapshot: QualitySnapshot): string {
@@ -42,13 +50,15 @@ export function qualityToMarkdown(snapshot: QualitySnapshot): string {
   lines.push('');
   lines.push('## الجودة حسب المصدر');
   lines.push('');
-  lines.push('| المصدر | الترخيص | المستورد | آخر استيراد | النسخ | نجح | فشل |');
-  lines.push('| --- | --- | --- | --- | ---: | ---: | ---: |');
+  lines.push('| المصدر | الترخيص | المستورد | آخر استيراد | النسخة الحالية | النسخ | نجح | فشل |');
+  lines.push('| --- | --- | --- | --- | --- | ---: | ---: | ---: |');
   for (const row of snapshot.bySource) {
     lines.push(
-      `| ${cell(row.name)} | ${cell(row.license_status)} | ${cell(row.adapter)} | ${cell(
+      `| ${cell(row.name)} | ${cell(row.license_status)} | ${cell(row.adapter)} | ${timestamp(
         row.last_import_at,
-      )} | ${cell(row.version_count)} | ${cell(row.completed_imports)} | ${cell(row.failed_imports)} |`,
+      )} | ${cell(row.latest_version)} | ${cell(row.version_count)} | ${cell(
+        row.completed_imports,
+      )} | ${cell(row.failed_imports)} |`,
     );
   }
   lines.push('');

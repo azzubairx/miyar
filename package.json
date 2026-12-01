@@ -24,6 +24,7 @@
     "rules:refresh": "npm run kb:seed && npm run rules:export",
     "ingest": "tsx ingestion/cli.ts",
     "quality": "tsx ingestion/quality-report.ts",
+    "db:queries": "tsx scripts/query-report.ts",
     "api": "tsx server/api.ts",
     "backup": "bash scripts/backup-db.sh"
   },

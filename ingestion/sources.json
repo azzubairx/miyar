@@ -25,7 +25,7 @@
         "bulk_url": "https://fdc.nal.usda.gov/download-datasets/"
       },
       "adapter": "usda-fdc-jsonl",
-      "notes": "Foundation, SR Legacy, FNDDS and Branded downloads are joined by scripts/join-usda.ts into one JSONL record per food with nutrient amounts. The direct branded_food.csv adapter (usda-fdc-branded) remains available for header-only imports. No nutrient is inferred without the official food_nutrient.csv row."
+      "notes": "Foundation, SR Legacy and FNDDS downloads are joined by scripts/join-usda.ts into one JSONL record per food with nutrient amounts. Branded Foods has a dedicated adapter (usda-fdc-branded) and join support, but its bulk release and food_nutrient join have not been imported yet. No nutrient is inferred without the official food_nutrient.csv row."
     },
     {
       "key": "efsa-openfoodtox",

@@ -41,8 +41,8 @@ npm run db:migrate
 | الهوية والمصادر | `jurisdictions`, `source_registry`, `source_documents`, `source_versions`, `data_import_logs`, `staging_records` | من أين جاءت القيمة، وأي إصدار، وهل الترخيص يسمح بها. |
 | المراجع | `knowledge_references` | الوثائق التي تستشهد بها القواعد، منفصلة عن مصدر الاستيراد. |
 | المواد | `chemical_substances`, `substance_identifiers`, `substance_synonyms` | مادة كيميائية واحدة بمعرّف داخلي، مع CAS/EC/E/INS/INCI/PubChem/InChIKey وأسماء متعددة. |
-| الاستخدام الغذائي | `food_additives`, `food_products`, `nutrient_composition` | الإضافات والمنتجات الغذائية والتركيب الغذائي منفصلة عن المواد. |
-| الاستخدام التجميلي | `cosmetic_ingredients`, `cosmetic_products`, `product_label_records` | المكونات والمنتجات التجميلية ونص الملصق الخام. |
+| الاستخدام الغذائي | `food_additives`, `food_products`, `food_ingredients` (عرض), `nutrient_composition` | الإضافات والمنتجات الغذائية ونصوص مكونات الملصقات والتركيب الغذائي منفصلة عن المواد. |
+| الاستخدام التجميلي | `cosmetic_ingredients`, `cosmetic_products`, `cosmetic_regulations` (عرض), `product_label_records` | المكونات والمنتجات التجميلية والشروط التنظيمية التجميلية ونص الملصق الخام. |
 | التنظيم والعلم | `regulatory_limits`, `scientific_assessments`, `toxicological_endpoints` | شروط لكل ولاية قضائية، وآراء علمية، ونقاط سمية. |
 | التدقيق | `record_audit_log` | قبل/بعد لكل إدراج أو تحديث أو دمج أو رفض. |
 
@@ -251,13 +251,39 @@ npm run quality -- --json
 | العرض | المعنى |
 |---|---|
 | `v_quality_overview` | عدّادات عامة، مصادر موثقة، سجلات تنتظر التحقق، تكرارات محتملة، مواد بلا معرّفات، سجلات قديمة. |
-| `v_quality_by_source` | آخر استيراد، عدد النسخ، نجاح/فشل لكل مصدر. |
+| `v_quality_by_source` | آخر استيراد، النسخة الحالية، عدد النسخ، نجاح/فشل لكل مصدر. |
+| `v_verified_source_records` | عدد السجلات التي يشير مصدرها إلى ترخيص `verified` (وليس عدد المصادر). |
+| `food_ingredients` | نصوص مكونات الملصقات الغذائية كما وردت، بلا تفسير علمي. |
+| `cosmetic_regulations` | الشروط التنظيمية ذات السياق التجميلي من `regulatory_limits`. |
 | `v_duplicate_substances` | تكرار محتمل حسب CAS/EC/PubChem/InChIKey/المعرّفات. |
 | `v_missing_identifiers` | مواد بلا أي معرّف. |
 | `v_unverified_by_table` | إجمالي وغير مُراجَع لكل جدول. |
 | `v_regulatory_conflicts` | شروط متعارضة لنفس المادة/الولاية/السياق. |
 | `v_stale_records` | ما لم يُراجَع خلال 24 شهرًا. |
 | `v_substance_search` | صف مادة مع معرّفاتها ومرادفاتها. |
+
+### 9.1 مراقبة أداء الاستعلامات
+
+```bash
+npm run db:queries          # Markdown
+npm run db:queries -- --json
+```
+
+يقرأ التقرير `pg_stat_database` و`pg_stat_user_tables` دائمًا، ويضيف أعلى 20 استعلامًا عند تفعيل `pg_stat_statements`:
+
+```sql
+-- postgresql.conf
+shared_preload_libraries = 'pg_stat_statements'
+pg_stat_statements.track = all
+```
+
+بعد إعادة تشغيل PostgreSQL:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+```
+
+بدون الامتداد يظل التقرير مفيدًا: يكشف المسح التسلسلي الكثيف، ونسبة إصابة الذاكرة المؤقتة، والاستعلامات التي تعمل أكثر من 30 ثانية. لا تُثبَّت الإحصاءات في Git ولا تُعرض للعامة.
 
 ## 10. النسخ الاحتياطي والاستعادة
 
@@ -283,13 +309,13 @@ pg_restore --dbname="$DATABASE_URL" --clean --if-exists backups/miyar-20261129T0
 
 ## 12. القيود الحالية
 
-- نُفِّذت المخططات والاستيراد التجريبي على PostgreSQL 16 داخل حاوية Podman؛ لا خادم إنتاج دائم أو مراقبة بعد.
-- لا توجد ملفات مصدر حقيقية محفوظة في Git؛ اختبار المستوردات يستخدم صفوفًا اصطناعية.
-- المستوردات المنفّذة تغطي كل مصدر إلزامي متاح قانونيًا: USDA (SR/Foundation/FNDDS)، Ciqual، CoFID، CosIng، PubChem، SCCS، FDA، وOF/OBF عند الطلب. EFSA وJECFA في staging لشروط الترخيص. Codex GSFA وFAO/INFOODS وECHA محجوبة لعدم توفر توزيع آلي رسمي أو لردّ 403؛ CIR مرفوض لترخيصه، ولم تُستبدل بأي مصدر غير رسمي.
+- شُغِّلت المخططات والاستيراد على PostgreSQL 16 داخل حاوية Podman، مع قاعدة حية تحوي 19,723 منتجًا غذائيًا و29,260 مكوّنًا تجميليًا. لا خادم إنتاج دائم أو نسخ احتياطي مجدول بعد.
+- ملفات المصدر الأصلية محفوظة تحت `data/raw/` ومستبعدة من Git؛ اختبار المستوردات يستخدم صفوفًا اصطناعية، ولا يثبت صحة أعمدة تصدير قد تتغير.
+- المستوردات المنفّذة تغطي USDA (SR/Foundation/FNDDS)، Ciqual، CoFID، CosIng، PubChem، SCCS، FDA. **USDA Branded غير مستورد**، و**Open Food Facts/Open Beauty Facts ليسا فهرسين مجمّعين**؛ الباركود يُبحث عند الطلب فقط. EFSA وJECFA في staging لشروط الترخيص. Codex GSFA وFAO/INFOODS وECHA محجوبة لعدم توفر توزيع آلي رسمي أو لردّ 403؛ CIR مرفوض لترخيصه، ولم تُستبدل بأي مصدر غير رسمي.
 - استيراد آلي لا يستبدل سجلًا `manually_verified` أو `disputed`، ولا يوقظ `deprecated`؛ Attempts تُسجَّل في `audit_log` وتُحتسب «محفوظة دون استبدال».
 - **البند 21.8 منفّذ:** محركات التقييم تقرأ `src/database/generated/rules.json` المولّد من PostgreSQL، وليس ملفات JSON المنسّقة مباشرة. التصدير يقتصر على `manually_verified`، ويحمل كل سجل `provenance`، واللقطة موقّعة ببصمة SHA-256 ويتحقق `npm run validate` منها.
 - اللقطة المولّدة تُحفظ في Git؛ إذا تغيّرت القاعدة دون تشغيل `npm run rules:export` تبقى اللقطة قديمة، ولا توجد بعد مهمة CI تكتشف ذلك (CI لا يملك قاعدة بيانات).
 - `evidence.json` يُصدَّر للتدقيق والخادم، لكن التطبيق الثابت لا يشحنه ولا يعرض الحدود أو التقييمات من جداول القاعدة بعد؛ واجهة المعرفة ما زالت تقرأ الحقول المتداخلة داخل سجلات `rules.json`.
 - حالات التحقق في القاعدة أدق من ملف المصدر: `verified` في `src/database` يُخزَّن `manually_verified`، ولا يوجد مسار آلي يرقّي سجلًا من `unverified`.
 - لا توجد مصادقة أو واجهة كتابة؛ الخادم للقراءة فقط.
-- لا توجد مهام مجدولة أو مراقبة إنتاج بعد.
+- مراقبة الاستعلامات متاحة بأمر `npm run db:queries`، لكنها ليست مجدولة ولا تُصدَّر إلى نظام إنذار.
