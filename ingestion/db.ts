@@ -859,9 +859,11 @@ async function promoteCosmeticIngredient(
     description: string | null;
     verification_state: string;
     metadata_same: boolean;
+    source_id: string;
+    source_record_id: string | null;
   }>(
     `SELECT id, normalized_name, inci_name, description, verification_state,
-            (metadata = $2::jsonb) AS metadata_same
+            (metadata = $2::jsonb) AS metadata_same, source_id, source_record_id
      FROM cosmetic_ingredients WHERE substance_id = $1`,
     [substance.id, metadata],
   );
@@ -873,6 +875,8 @@ async function promoteCosmeticIngredient(
       existing.rows[0].description === description &&
       existing.rows[0].verification_state === state &&
       existing.rows[0].metadata_same &&
+      existing.rows[0].source_id === context.sourceId &&
+      existing.rows[0].source_record_id === row.sourceRecordId &&
       (await sameArray(client, 'cosmetic_ingredients', existing.rows[0].id, 'functions', functions))
     ) {
       return 'unchanged';
@@ -893,7 +897,8 @@ async function promoteCosmeticIngredient(
       `UPDATE cosmetic_ingredients SET
          inci_name = $2, functions = $3, description = $4, normalized_name = $5,
          verification_state = $6, metadata = $7::jsonb, last_reviewed_at = $8,
-         source_version_id = $9, retrieved_at = $10, updated_at = now()
+         source_version_id = $9, retrieved_at = $10,
+         source_id = $11, source_record_id = $12, updated_at = now()
        WHERE id = $1`,
       [
         existing.rows[0].id,
@@ -906,6 +911,8 @@ async function promoteCosmeticIngredient(
         lastReviewed,
         context.sourceVersionId,
         context.retrievedAt,
+        context.sourceId,
+        row.sourceRecordId,
       ],
     );
     await writeAudit(
@@ -1027,9 +1034,11 @@ async function promoteFoodAdditive(
     ins_number: string | null;
     verification_state: string;
     metadata_same: boolean;
+    source_id: string;
+    source_record_id: string | null;
   }>(
     `SELECT id, normalized_name, e_number, ins_number, verification_state,
-            (metadata = $2::jsonb) AS metadata_same
+            (metadata = $2::jsonb) AS metadata_same, source_id, source_record_id
      FROM food_additives WHERE substance_id = $1`,
     [substance.id, metadata],
   );
@@ -1042,6 +1051,8 @@ async function promoteFoodAdditive(
       existing.rows[0].ins_number === insNumber &&
       existing.rows[0].verification_state === state &&
       existing.rows[0].metadata_same &&
+      existing.rows[0].source_id === context.sourceId &&
+      existing.rows[0].source_record_id === row.sourceRecordId &&
       (await sameArray(client, 'food_additives', existing.rows[0].id, 'functional_classes', functionalClasses))
     ) {
       return 'unchanged';
@@ -1062,7 +1073,8 @@ async function promoteFoodAdditive(
       `UPDATE food_additives SET
          e_number = $2, ins_number = $3, functional_classes = $4,
          normalized_name = $5, verification_state = $6, metadata = $7::jsonb,
-         last_reviewed_at = $8, source_version_id = $9, retrieved_at = $10, updated_at = now()
+         last_reviewed_at = $8, source_version_id = $9, retrieved_at = $10,
+         source_id = $11, source_record_id = $12, updated_at = now()
        WHERE id = $1`,
       [
         existing.rows[0].id,
@@ -1075,6 +1087,8 @@ async function promoteFoodAdditive(
         lastReviewed,
         context.sourceVersionId,
         context.retrievedAt,
+        context.sourceId,
+        row.sourceRecordId,
       ],
     );
     await writeAudit(
@@ -1340,7 +1354,7 @@ async function promoteReference(
   client: PoolClient,
   row: StagedRow,
   context: PromoteContext,
-): Promise<'inserted' | 'updated' | 'unchanged'> {
+): Promise<'inserted' | 'updated' | 'unchanged' | 'preserved'> {
   const payload = row.payload;
   const referenceId = text(payload.referenceId);
   if (!referenceId) throw new Error('referenceId مطلوب.');
@@ -1389,6 +1403,18 @@ async function promoteReference(
       current.metadata_same
     ) {
       return 'unchanged';
+    }
+    if (isDowngrade(state, current.verification_state)) {
+      await writeAudit(
+        client,
+        'knowledge_references',
+        current.id,
+        'reject',
+        { verificationState: current.verification_state },
+        { verificationState: state },
+        `رُفض استبدال مرجع أعلى ثقة من ${context.sourceKey}`,
+      );
+      return 'preserved';
     }
     await client.query(
       `UPDATE knowledge_references SET

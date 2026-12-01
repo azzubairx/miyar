@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "dataset_version": "1.0.0",
-  "generated_at": "2026-12-01T02:07:15.735Z",
+  "generated_at": "2026-12-01T02:11:23.229Z",
   "provenance": {
     "generator": "scripts/export-rules.ts",
     "database": "postgresql",
@@ -4872,5 +4872,5 @@
       "retrieved_at": "2026-11-29T12:11:08.032Z"
     }
   ],
-  "checksum": "sha256:ba679212ea4603bfdd4c98b879994778ab0682611b2d420c386046e935be0392"
+  "checksum": "sha256:4facf84dcd77886149ccf44eb4e65de1ada17dc55b7f3db6ea4bf861c94054ee"
 }

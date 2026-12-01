@@ -142,7 +142,7 @@ OCR والباركود ليسا مصدر بيانات علمية، بل وسيل
 | `usda-fdc` | USDA FoodData Central | عمل حكومي أمريكي (ملك عام) | `verified` | الإنتاج — 13,649 منتجًا: SR Legacy 2018-04 (7,793)، Foundation 2026-10-29 (424)، FNDDS 2024-10-31 (5,432) |
 | `anses-ciqual` | ANSES (France) | Licence Ouverte 2.0 (Etalab) | `verified` | الإنتاج — 3,185 صنفًا (إصدار 2020-07-07) |
 | `uk-cofid` | OHID (UK) | Open Government Licence v3.0 | `verified` | الإنتاج — 2,887 صنفًا (إصدار 2021) |
-| `eu-cosing` | European Commission CosIng | قرار إعادة الاستخدام 2011/833/EU | `verified` | الإنتاج — 33,588 مكوّنًا عبر واجهة البحث العامة |
+| `eu-cosing` | European Commission CosIng | قرار إعادة الاستخدام 2011/833/EU | `verified` | الإنتاج — 33,588 سجلًا → 29,208 مكوّنًا فريدًا بعد دمج الأسماء المكرّرة |
 | `pubchem` | NLM | معرّفات وخصائص محسوبة (ملك عام)؛ التعليقات بترخيص منفصل | `verified` | الإنتاج — 65 مادة (معرّفات وخصائص فقط، بلا تعليقات) |
 | `sccs` | SCCS (EU) | قرار 2011/833/EU | `verified` | الإنتاج — 54 رأيًا |
 | `fda-cosmetics` | FDA | عمل حكومي أمريكي مع استثناءات | `verified` | قاعدة البيانات — 10 مداخل بحالة `machine_checked` (لا تدخل اللقطة حتى المراجعة) |

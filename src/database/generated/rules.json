@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "dataset_version": "1.0.0",
-  "generated_at": "2026-12-01T02:07:15.735Z",
+  "generated_at": "2026-12-01T02:11:23.229Z",
   "provenance": {
     "generator": "scripts/export-rules.ts",
     "database": "postgresql",
@@ -50,11 +50,6 @@
       "0.5.0 — staging فقط لما لا يسمح ترخيصه بالإنتاج: 15,333 صفًا من EFSA OpenFoodTox و6,552 فهرس تقييم JECFA، دون أي كتابة في جداول الإنتاج.",
       "0.5.0 — evidence.json أصبح يصدّر الحدود والتقييمات والنقاط السمية بكل حالات التحقق مع وسم كل سجل للتدقيق، بينما تبقى rules.json على السجلات manually_verified فقط.",
       "0.5.0 — توثيق بوابات المصادر المتعذرة (Codex GSFA وFAO/INFOODS وECHA وCIR) بأدلة الرفض بدل ادّعاء اكتمال غير حقيقي.",
-      "1.1.0 — توسيع التغطية العلمية: 7,793 سجلًا من USDA SR Legacy و424 من Foundation Foods و5,432 من FNDDS، و2,887 من UK CoFID، و3,185 من ANSES Ciqual في جدول منتجات الطعام.",
-      "1.1.0 — إدخال 33,588 مكوّنًا من CosIng عبر واجهة البحث العامة، و65 مادة من PubChem (معرّفات وخصائص فقط)، و54 رأيًا من SCCS، و10 مداخل من FDA للعناصر المحظورة أو المقيدة.",
-      "1.1.0 — حماية أولوية التحقق: استيراد آلي لا يستطيع بعد الآن استبدال سجل reviewed بشريًا أو قيد نزاع؛ تُسجَّل المحاولة في سجل التدقيق وتُحتسب «محفوظة دون استبدال».",
-      "1.1.0 — staging فقط لما لا يسمح ترخيصه بالإنتاج: 15,333 صفًا من EFSA OpenFoodTox و6,552 فهرس تقييم JECFA، دون أي كتابة في جداول الإنتاج.",
-      "1.1.0 — توثيق بوابات المصادر المتعذرة (Codex GSFA وFAO/INFOODS وECHA وCIR) بأدلة الرفض بدل ادّعاء اكتمال غير حقيقي.",
       "0.4.0 — ربط محركات التقييم بقاعدة PostgreSQL: مستورد curated-kb يبذر المراجع والإضافات والمكونات والحدود والتقييمات والنقاط السمية عبر بوابة الترخيص وstaging، ثم يصدّر rules.json من السجلات manually_verified فقط.",
       "1.0.0 — الإصدار الأول: محرك تقييم غذائي مبني على نموذج FSA NPM (2004/2005)، ومحرك تقييم تجميلي متعدد المحاور مبني على اللائحة (EC) 1223/2009 وملاحقها، وقاعدة معرفة عربية موثقة.",
       "1.0.0 — إضافة 21 إضافًا غذائيًا مع مراجع EFSA وحدود ADI حيث تتوفر، وعدم افتراض السلامة عند غياب الأدلة.",
@@ -2824,6 +2819,140 @@
       }
     },
     {
+      "id": "COS-ING-0008",
+      "kind": "cosmetic_ingredient",
+      "limits": [],
+      "name_ar": "كلوروفورم",
+      "name_en": "Chloroform",
+      "notes_ar": "مادة سامة ومشتبه في كونها مسببة للسرطان. لا يُسمح باستخدامها كمذيب.",
+      "ec_number": "200-663-8",
+      "inci_name": "Chloroform",
+      "cas_number": "67-66-3",
+      "confidence": "official_regulation",
+      "category_ar": "مادة محظورة",
+      "synonyms_ar": [
+        "كلوروفورم",
+        "ثلاثي كلورو الميثان"
+      ],
+      "synonyms_en": [
+        "Chloroform",
+        "Trichloromethane"
+      ],
+      "functions_ar": [
+        "مذيب (محظور)"
+      ],
+      "last_reviewed": "2026-11-27",
+      "regulatory_status": [
+        {
+          "annex": "II",
+          "entry": "366",
+          "status": "prohibited",
+          "framework": "EU",
+          "instrument": "Regulation (EC) No 1223/2009",
+          "conditions_ar": "محظور في مستحضرات التجميل.",
+          "reference_ids": [
+            "REF-EU-1223-ANNEX-II"
+          ]
+        }
+      ],
+      "verification_status": "verified",
+      "scientific_assessment": [],
+      "provenance": {
+        "sourceRecordId": "COS-ING-0008",
+        "sourceVersionId": "f035941e-1abb-4f05-9da5-8f3572770e1a",
+        "retrievedAt": "2026-12-01T02:10:03.387Z",
+        "verificationState": "manually_verified"
+      }
+    },
+    {
+      "id": "COS-ING-0009",
+      "kind": "cosmetic_ingredient",
+      "limits": [],
+      "name_ar": "بيثيونول",
+      "name_en": "Bithionol",
+      "notes_ar": "ارتبط بتفاعلات حساسية ضوئية شديدة. محظور.",
+      "ec_number": "202-565-0",
+      "inci_name": "Bithionol",
+      "cas_number": "97-18-7",
+      "confidence": "official_regulation",
+      "category_ar": "مادة محظورة",
+      "synonyms_ar": [
+        "بيثيونول"
+      ],
+      "synonyms_en": [
+        "Bithionol"
+      ],
+      "functions_ar": [
+        "مضاد للبكتيريا (محظور)"
+      ],
+      "last_reviewed": "2026-11-27",
+      "regulatory_status": [
+        {
+          "annex": "II",
+          "entry": "352",
+          "status": "prohibited",
+          "framework": "EU",
+          "instrument": "Regulation (EC) No 1223/2009",
+          "conditions_ar": "محظور في مستحضرات التجميل.",
+          "reference_ids": [
+            "REF-EU-1223-ANNEX-II"
+          ]
+        }
+      ],
+      "verification_status": "verified",
+      "scientific_assessment": [],
+      "provenance": {
+        "sourceRecordId": "COS-ING-0009",
+        "sourceVersionId": "f035941e-1abb-4f05-9da5-8f3572770e1a",
+        "retrievedAt": "2026-12-01T02:10:03.387Z",
+        "verificationState": "manually_verified"
+      }
+    },
+    {
+      "id": "COS-ING-0010",
+      "kind": "cosmetic_ingredient",
+      "limits": [],
+      "name_ar": "هيكساكلوروفين",
+      "name_en": "Hexachlorophene",
+      "notes_ar": "له سمية عصبية عند الامتصاص الجهازي. محظور.",
+      "ec_number": "200-733-8",
+      "inci_name": "Hexachlorophene",
+      "cas_number": "70-30-4",
+      "confidence": "official_regulation",
+      "category_ar": "مادة محظورة",
+      "synonyms_ar": [
+        "هيكساكلوروفين"
+      ],
+      "synonyms_en": [
+        "Hexachlorophene"
+      ],
+      "functions_ar": [
+        "مضاد للبكتيريا (محظور)"
+      ],
+      "last_reviewed": "2026-11-27",
+      "regulatory_status": [
+        {
+          "annex": "II",
+          "entry": "371",
+          "status": "prohibited",
+          "framework": "EU",
+          "instrument": "Regulation (EC) No 1223/2009",
+          "conditions_ar": "محظور في مستحضرات التجميل.",
+          "reference_ids": [
+            "REF-EU-1223-ANNEX-II"
+          ]
+        }
+      ],
+      "verification_status": "verified",
+      "scientific_assessment": [],
+      "provenance": {
+        "sourceRecordId": "COS-ING-0010",
+        "sourceVersionId": "f035941e-1abb-4f05-9da5-8f3572770e1a",
+        "retrievedAt": "2026-12-01T02:10:03.387Z",
+        "verificationState": "manually_verified"
+      }
+    },
+    {
       "id": "COS-ING-0011",
       "kind": "cosmetic_ingredient",
       "limits": [],
@@ -5582,141 +5711,7 @@
         "retrievedAt": "2026-12-01T02:03:34.902Z",
         "verificationState": "manually_verified"
       }
-    },
-    {
-      "id": "COS-ING-0009",
-      "kind": "cosmetic_ingredient",
-      "limits": [],
-      "name_ar": "بيثيونول",
-      "name_en": "Bithionol",
-      "notes_ar": "ارتبط بتفاعلات حساسية ضوئية شديدة. محظور.",
-      "ec_number": "202-565-0",
-      "inci_name": "Bithionol",
-      "cas_number": "97-18-7",
-      "confidence": "official_regulation",
-      "category_ar": "مادة محظورة",
-      "synonyms_ar": [
-        "بيثيونول"
-      ],
-      "synonyms_en": [
-        "Bithionol"
-      ],
-      "functions_ar": [
-        "مضاد للبكتيريا (محظور)"
-      ],
-      "last_reviewed": "2026-11-27",
-      "regulatory_status": [
-        {
-          "annex": "II",
-          "entry": "352",
-          "status": "prohibited",
-          "framework": "EU",
-          "instrument": "Regulation (EC) No 1223/2009",
-          "conditions_ar": "محظور في مستحضرات التجميل.",
-          "reference_ids": [
-            "REF-EU-1223-ANNEX-II"
-          ]
-        }
-      ],
-      "verification_status": "verified",
-      "scientific_assessment": [],
-      "provenance": {
-        "sourceRecordId": "fda:bithionol",
-        "sourceVersionId": "69f11452-ff54-47c1-b275-36482192c105",
-        "retrievedAt": "2026-12-01T02:06:48.836Z",
-        "verificationState": "manually_verified"
-      }
-    },
-    {
-      "id": "COS-ING-0008",
-      "kind": "cosmetic_ingredient",
-      "limits": [],
-      "name_ar": "كلوروفورم",
-      "name_en": "Chloroform",
-      "notes_ar": "مادة سامة ومشتبه في كونها مسببة للسرطان. لا يُسمح باستخدامها كمذيب.",
-      "ec_number": "200-663-8",
-      "inci_name": "Chloroform",
-      "cas_number": "67-66-3",
-      "confidence": "official_regulation",
-      "category_ar": "مادة محظورة",
-      "synonyms_ar": [
-        "كلوروفورم",
-        "ثلاثي كلورو الميثان"
-      ],
-      "synonyms_en": [
-        "Chloroform",
-        "Trichloromethane"
-      ],
-      "functions_ar": [
-        "مذيب (محظور)"
-      ],
-      "last_reviewed": "2026-11-27",
-      "regulatory_status": [
-        {
-          "annex": "II",
-          "entry": "366",
-          "status": "prohibited",
-          "framework": "EU",
-          "instrument": "Regulation (EC) No 1223/2009",
-          "conditions_ar": "محظور في مستحضرات التجميل.",
-          "reference_ids": [
-            "REF-EU-1223-ANNEX-II"
-          ]
-        }
-      ],
-      "verification_status": "verified",
-      "scientific_assessment": [],
-      "provenance": {
-        "sourceRecordId": "fda:chloroform",
-        "sourceVersionId": "69f11452-ff54-47c1-b275-36482192c105",
-        "retrievedAt": "2026-12-01T02:06:48.836Z",
-        "verificationState": "manually_verified"
-      }
-    },
-    {
-      "id": "COS-ING-0010",
-      "kind": "cosmetic_ingredient",
-      "limits": [],
-      "name_ar": "هيكساكلوروفين",
-      "name_en": "Hexachlorophene",
-      "notes_ar": "له سمية عصبية عند الامتصاص الجهازي. محظور.",
-      "ec_number": "200-733-8",
-      "inci_name": "Hexachlorophene",
-      "cas_number": "70-30-4",
-      "confidence": "official_regulation",
-      "category_ar": "مادة محظورة",
-      "synonyms_ar": [
-        "هيكساكلوروفين"
-      ],
-      "synonyms_en": [
-        "Hexachlorophene"
-      ],
-      "functions_ar": [
-        "مضاد للبكتيريا (محظور)"
-      ],
-      "last_reviewed": "2026-11-27",
-      "regulatory_status": [
-        {
-          "annex": "II",
-          "entry": "371",
-          "status": "prohibited",
-          "framework": "EU",
-          "instrument": "Regulation (EC) No 1223/2009",
-          "conditions_ar": "محظور في مستحضرات التجميل.",
-          "reference_ids": [
-            "REF-EU-1223-ANNEX-II"
-          ]
-        }
-      ],
-      "verification_status": "verified",
-      "scientific_assessment": [],
-      "provenance": {
-        "sourceRecordId": "fda:hexachlorophene",
-        "sourceVersionId": "69f11452-ff54-47c1-b275-36482192c105",
-        "retrievedAt": "2026-12-01T02:06:48.836Z",
-        "verificationState": "manually_verified"
-      }
     }
   ],
-  "checksum": "sha256:bf46b74de6805689264677573cc0378fdcd08930031d3a474bfcbbccbac37635"
+  "checksum": "sha256:5ec0515e8b1a82c8ea94026e4390c896d5d51e2d2b8376de9186d3a2ff418586"
 }

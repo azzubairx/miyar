@@ -10,7 +10,7 @@
 - **تغطية المصادر الإلزامية (البند 21.1):** مستوردات فعلية لكل مصدر متاح قانونيًا، مع بقاء اللقطة المولّدة على السجلات المنسّقة فقط:
   - USDA FoodData Central — SR Legacy 2018-04 (7,793)، Foundation 2026-10-29 (424)، FNDDS 2024-10-31 (5,432).
   - ANSES Ciqual 2020-07-07 (3,185 صنفًا) وUK CoFID 2021 (2,887 صنفًا).
-  - CosIng (33,588 مكوّنًا) عبر واجهة البحث العامة، وPubChem (65 مادة: معرّفات وخصائص فقط)، وSCCS (54 رأيًا)، وFDA (10 مداخل).
+  - CosIng (33,588 سجلًا → 29,208 مكوّنًا فريدًا) عبر واجهة البحث العامة، وPubChem (65 مادة: معرّفات وخصائص فقط)، وSCCS (54 رأيًا)، وFDA (10 مداخل).
 - مستوردات جديدة: `uk-cofid-xlsx` (ربط prox/معدن/فيتامين بـ`Food Code`، مع حفظ `Tr` و`N`)، `anses-ciqual-xml` (مسح متدفّق لجدول التركيب 57MB)، `pubchem-jsonl`، `efa-openfoodtox-xlsx`، و`codex-gsfa-csv` و`jecfa-csv` و`fao-infoods-csv` و`echa-csv` و`cir-linked-json`.
 - سكربتات جلب: `fetch-pubchem.ts`، `fetch-cosing.ts` (تقسيم أبجدي لتجاوز حد 10,000 نتيجة)، `join-usda.ts`، `usda-json-jsonl.ts`.
 - حماية أولوية التحقق: استيراد `machine_checked` لا يستبدل `manually_verified` أو `disputed`، و`deprecated` لا يُوقظ؛ تُكتب محاولة الاستبدال في `audit_log` وتُحتسب «محفوظة دون استبدال».

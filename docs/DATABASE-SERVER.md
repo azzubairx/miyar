@@ -82,7 +82,7 @@ npm run db:migrate
 | `usda-fdc` | verified (عمل حكومي أمريكي) | `usda-fdc-jsonl` | منفّذ — 13,649 منتجًا (SR + Foundation + FNDDS) |
 | `anses-ciqual` | verified (Licence Ouverte 2.0) | `anses-ciqual-xml` | منفّذ — 3,185 صنفًا |
 | `uk-cofid` | verified (OGL v3.0) | `uk-cofid-xlsx` | منفّذ — 2,887 صنفًا |
-| `eu-cosing` | verified (قرار 2011/833/EU) | `eu-cosing-csv` | منفّذ — 33,588 مكوّنًا |
+| `eu-cosing` | verified (قرار 2011/833/EU) | `eu-cosing-csv` | منفّذ — 29,208 مكوّنًا فريدًا من 33,588 سجلًا |
 | `pubchem` | verified (معرّفات وخصائص) | `pubchem-jsonl` | منفّذ — 65 مادة |
 | `sccs` | verified (قرار 2011/833/EU) | `sccs-csv` | منفّذ — 54 رأيًا |
 | `fda-cosmetics` | verified (عمل حكومي) | `fda-cosmetics-csv` | منفّذ — 10 مداخل `machine_checked` (خارج اللقطة) |
